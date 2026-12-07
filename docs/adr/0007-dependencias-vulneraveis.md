@@ -4,11 +4,11 @@
 
 ## Contexto
 
-`composer audit` aponta 51 alertas. Atualizar o Symfony resolve parte, mas passa a exigir PHP 8.2, e o `composer.json` aceita 8.0. A versão de produção é desconhecida.
+`composer audit` aponta 51 alertas. O projeto chegou **sem Dockerfile** e sem informação sobre como é publicado. Atualizar o Symfony resolve parte dos alertas, mas passa a exigir PHP 8.2, e o `composer.json` aceita 8.0.
 
 ## Decisão
 
-Não atualizar agora. Registrar o risco, quais alertas tocam a API (ponto 18 do [relatório](../../RELATORIO.md)) e o caminho.
+Não atualizar nesta entrega. O Docker criado aqui já usa PHP 8.2, mas serve só para desenvolvimento e não garante a versão de produção. A mudança estaria nas dependências (`composer.lock` e o requisito no `composer.json`), não no Dockerfile.
 
 ## Próximos passos
 
