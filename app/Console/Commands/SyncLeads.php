@@ -30,11 +30,11 @@ class SyncLeads extends Command
     public function handle()
     {
         $client = new CrmApiClient();
-        $leads = $client->getLeads();
+        $received = 0;
 
-        $this->info('Leads recebidos: ' . count($leads));
+        foreach ($client->getLeads() as $item) {
+            $received++;
 
-        foreach ($leads as $item) {
             $lead = Lead::where('external_id', $item['id'])->first() ?? new Lead();
 
             // forceFill porque o sync é a única origem confiável das colunas de controle
@@ -59,6 +59,7 @@ class SyncLeads extends Command
             $lead->save();
         }
 
+        $this->info("Leads recebidos: {$received}");
         $this->info('Sincronização concluída.');
 
         return Command::SUCCESS;
