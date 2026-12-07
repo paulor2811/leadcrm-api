@@ -78,7 +78,7 @@ class LeadApiTest extends TestCase
     {
         $lead = Lead::factory()->create();
 
-        $response = $this->getJson('/api/leads/' . $lead->id);
+        $response = $this->getJson('/api/leads/'.$lead->id);
 
         $response->assertStatus(200);
         $response->assertJsonFragment(['email' => $lead->email]);
@@ -140,7 +140,7 @@ class LeadApiTest extends TestCase
     {
         $lead = Lead::factory()->create(['status' => 'NEW']);
 
-        $response = $this->putJson('/api/leads/' . $lead->id, [
+        $response = $this->putJson('/api/leads/'.$lead->id, [
             'status' => 'CONTACTED',
             'notes' => 'Primeiro contato realizado por telefone.',
         ]);
@@ -156,7 +156,7 @@ class LeadApiTest extends TestCase
     {
         $lead = Lead::factory()->create();
 
-        $response = $this->deleteJson('/api/leads/' . $lead->id);
+        $response = $this->deleteJson('/api/leads/'.$lead->id);
 
         $response->assertStatus(200);
     }
@@ -233,13 +233,13 @@ class LeadApiTest extends TestCase
         $this->assertDatabaseCount('leads', 1);
     }
 
-    public function test_sync_command_does_not_fail_when_crm_is_unavailable()
+    public function test_sync_command_fails_visibly_when_crm_is_unavailable()
     {
         Http::fake([
             '*' => Http::response(['error' => 'internal_error'], 500),
         ]);
 
-        $this->artisan('leads:sync')->assertExitCode(0);
+        $this->artisan('leads:sync')->assertExitCode(1);
 
         $this->assertDatabaseCount('leads', 0);
     }

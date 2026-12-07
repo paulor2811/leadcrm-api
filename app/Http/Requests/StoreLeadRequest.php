@@ -2,40 +2,25 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Lead;
 use App\Services\CrmApiClient;
-use Illuminate\Foundation\Http\FormRequest;
+use App\Support\LeadRules;
 use Illuminate\Validation\Rule;
 
-class StoreLeadRequest extends FormRequest
+class StoreLeadRequest extends LeadRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
-    public function authorize()
+    public function rules(CrmApiClient $crm): array
     {
-        return true;
-    }
-
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, mixed>
-     */
-    public function rules()
-    {
-        // As origens são cadastradas pelo marketing no CRM central
-        $sources = (new CrmApiClient())->getSources();
-
         return [
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:leads,email',
-            'phone' => 'nullable|string|max:20',
-            'company' => 'nullable|string|max:255',
-            'source' => ['required', Rule::in($sources)],
-            'status' => 'nullable|string',
-            'notes' => 'nullable|string',
+            'name' => ['bail', 'required', ...LeadRules::NAME],
+            'email' => ['bail', 'required', ...LeadRules::EMAIL, $this->uniqueEmail()],
+            'phone' => ['bail', 'nullable', ...LeadRules::PHONE],
+            'company' => ['bail', 'nullable', ...LeadRules::COMPANY],
+            // As origens são cadastradas pelo marketing no CRM central.
+            // 'string' antes do Rule::in: o Laravel 9 compara de forma frouxa (alerta do composer audit).
+            'source' => ['bail', 'required', 'string', Rule::in($crm->getSources())],
+            'status' => ['bail', 'nullable', 'string', Rule::in(Lead::STATUSES)],
+            'notes' => ['bail', 'nullable', ...LeadRules::NOTES],
         ];
     }
 }

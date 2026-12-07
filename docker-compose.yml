@@ -1,0 +1,66 @@
+services:
+  app:
+    build: ./docker/app
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - .:/app
+      # Dependências ficam num volume: instalação rápida e fora da pasta do projeto
+      - vendor:/app/vendor
+    ports:
+      # Só acessível pela própria máquina
+      - "127.0.0.1:8000:8000"
+    command: >
+      sh -c "composer install --no-interaction
+      && ([ -f .env ] || (cp docker/env.example .env && php artisan key:generate))
+      && touch database/database.sqlite
+      && php artisan migrate --force
+      && php artisan serve --host=0.0.0.0 --port=8000"
+    depends_on:
+      - crm-mock
+
+  # Simula o CRM central (ver docs/adr/0001-crm-simulado.md)
+  crm-mock:
+    image: php:8.2-cli
+    volumes:
+      - ./docker/crm-mock:/mock:ro
+    environment:
+      CRM_API_TOKEN: ${CRM_API_TOKEN:-token-local}
+    command: php -S 0.0.0.0:8080 /mock/router.php
+
+  # Teste de carga: só sobem com --profile load (ver docs/testes-de-carga.md)
+  app-load:
+    profiles: [load]
+    build: ./docker/load
+    working_dir: /app
+    volumes:
+      - .:/app
+      - vendor:/app/vendor
+    # Cache próprio: o do projeto pertence ao usuário do outro contêiner e o Apache não conseguiria gravar
+    tmpfs:
+      - /app/storage/framework/cache/data:mode=1777
+    environment:
+      # Banco próprio, descartável, para não misturar com o de desenvolvimento
+      DB_DATABASE: /tmp/load.sqlite
+      LOG_CHANNEL: stderr
+      API_RATE_LIMIT: 1000000
+    command: >
+      sh -c "touch /tmp/load.sqlite
+      && php artisan migrate --force
+      && php docker/load/seed.php
+      && chown www-data /tmp/load.sqlite
+      && apache2-foreground"
+
+  k6:
+    profiles: [load]
+    image: grafana/k6:latest
+    volumes:
+      - ./tests/load:/scripts:ro
+    environment:
+      VUS: ${VUS:-50}
+    command: run /scripts/api.js
+    depends_on:
+      - app-load
+
+volumes:
+  vendor:
