@@ -24,10 +24,10 @@ class StoreLeadRequest extends FormRequest
      *
      * @return array<string, mixed>
      */
-    public function rules()
+    public function rules(CrmApiClient $crm)
     {
         // As origens são cadastradas pelo marketing no CRM central
-        $sources = (new CrmApiClient())->getSources();
+        $sources = $crm->getSources();
 
         return [
             'name' => 'required|string|max:255',

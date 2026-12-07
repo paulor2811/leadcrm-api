@@ -15,6 +15,9 @@ class Lead extends Model
 
     const STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST'];
 
+    // Origens do README: usadas só quando o CRM nunca respondeu
+    const SOURCES = ['WEBSITE', 'INSTAGRAM', 'FACEBOOK', 'WHATSAPP', 'REFERRAL', 'OTHER'];
+
     // Só os campos do lead. As colunas de controle (external_id etc.) são gravadas apenas pelo sync.
     protected $fillable = ['name', 'email', 'phone', 'company', 'source', 'status', 'notes'];
 
