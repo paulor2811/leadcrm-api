@@ -6,6 +6,7 @@ use App\Http\Requests\StoreLeadRequest;
 use App\Http\Resources\LeadResource;
 use App\Models\Lead;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class LeadController extends Controller
 {
@@ -72,7 +73,7 @@ class LeadController extends Controller
 
         $data = $request->validate([
             'name' => 'sometimes|required|string|max:255',
-            'email' => 'sometimes|required|email|unique:leads,email',
+            'email' => ['sometimes', 'required', 'email', Rule::unique('leads', 'email')->withoutTrashed()],
             'phone' => 'nullable|string',
             'company' => 'nullable|string',
             'source' => 'sometimes|string',

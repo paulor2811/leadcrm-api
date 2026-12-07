@@ -70,6 +70,32 @@ class LeadSyncTest extends TestCase
         $this->assertDatabaseCount('leads', 1);
     }
 
+    public function test_removed_lead_does_not_come_back()
+    {
+        Http::fake(['*' => Http::response(['data' => [$this->crmLead(1)]])]);
+        $this->artisan('leads:sync')->assertExitCode(0);
+        $lead = Lead::firstOrFail();
+
+        $this->deleteJson("/api/leads/{$lead->id}", [], ['X-Api-Key' => 'test-key'])->assertOk();
+        $this->artisan('leads:sync')->assertExitCode(0);
+
+        $this->getJson('/api/leads')->assertJsonCount(0, 'data');
+        $this->getJson("/api/leads/{$lead->id}")->assertNotFound();
+        // O histórico continua no banco
+        $this->assertSoftDeleted('leads', ['id' => $lead->id]);
+        $this->assertDatabaseCount('leads', 1);
+    }
+
+    public function test_email_of_a_removed_lead_can_be_registered_again()
+    {
+        Http::fake(['*/sources' => Http::response(['data' => [['code' => 'WEBSITE']]])]);
+        Lead::factory()->create(['email' => 'ana@example.com'])->delete();
+
+        $this->postJson('/api/leads', [
+            'name' => 'Ana', 'email' => 'ana@example.com', 'source' => 'WEBSITE',
+        ], ['X-Api-Key' => 'test-key'])->assertCreated();
+    }
+
     public function test_imports_every_page()
     {
         Http::fake(fn ($request) => Http::response([

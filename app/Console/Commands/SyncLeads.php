@@ -49,7 +49,11 @@ class SyncLeads extends Command
 
     private function import(array $item): void
     {
-        $lead = Lead::where('external_id', $item['id'])->first() ?? new Lead();
+        $lead = Lead::withTrashed()->where('external_id', $item['id'])->first() ?? new Lead();
+
+        if ($lead->trashed()) {
+            return;
+        }
 
         // forceFill porque o sync é a única origem confiável das colunas de controle
         $lead->forceFill([

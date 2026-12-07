@@ -31,7 +31,7 @@ class StoreLeadRequest extends FormRequest
 
         return [
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:leads,email',
+            'email' => ['required', 'email', Rule::unique('leads', 'email')->withoutTrashed()],
             'phone' => 'nullable|string|max:20',
             'company' => 'nullable|string|max:255',
             // 'string' antes do Rule::in: o Laravel 9 compara de forma frouxa (alerta do composer audit)
