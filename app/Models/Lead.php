@@ -17,6 +17,8 @@ class Lead extends Model
 
     const STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST'];
 
+    const CLOSED_STATUSES = ['WON', 'LOST'];
+
     // Origens do README: usadas só quando o CRM nunca respondeu
     const SOURCES = ['WEBSITE', 'INSTAGRAM', 'FACEBOOK', 'WHATSAPP', 'REFERRAL', 'OTHER'];
 
@@ -59,7 +61,7 @@ class Lead extends Model
 
     public function isClosed()
     {
-        return in_array($this->status, ['WON', 'LOST']);
+        return in_array($this->status, self::CLOSED_STATUSES);
     }
 
     public function setPhoneAttribute($value)

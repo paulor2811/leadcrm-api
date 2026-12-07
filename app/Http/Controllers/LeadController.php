@@ -91,7 +91,9 @@ class LeadController extends Controller
         $data = $request->validated();
 
         // Leads ganhos ou perdidos não mudam mais de status; os outros dados continuam editáveis
-        if ($lead->isClosed() && isset($data['status']) && $data['status'] !== $lead->status) {
+        // A condição vai no próprio UPDATE: outra requisição pode fechar o lead depois da leitura
+        if (isset($data['status']) && $data['status'] !== $lead->status
+            && ! Lead::whereKey($lead->id)->whereNotIn('status', Lead::CLOSED_STATUSES)->update(['status' => $data['status']])) {
             return response()->json(['message' => 'Não é possível alterar o status de um lead finalizado'], 400);
         }
 
