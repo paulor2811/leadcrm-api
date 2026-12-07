@@ -32,6 +32,7 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 - Marcação, fórmulas, caracteres invisíveis e JSON inválido são recusados.
 - Nada do CRM é gravado sem tratamento.
 - Toda resposta da API é JSON, com cabeçalhos de segurança.
+- Requisições simultâneas não duplicam e-mail nem reabrem lead finalizado.
 
 ## Fora do escopo
 
@@ -54,4 +55,4 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 
 ## Resultado
 
-Os critérios das quatro frentes foram atendidos e estão cobertos por testes: 86 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
+Os critérios das quatro frentes foram atendidos e estão cobertos por testes: 88 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).

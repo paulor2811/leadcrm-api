@@ -6,7 +6,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 | Verificação | Código recebido | Depois |
 |---|---|---|
-| Testes | 20 | 86 |
+| Testes | 20 | 88 |
 | `composer analyse` | 14 erros | 0 |
 | `composer lint` | 10 arquivos | 0 |
 | Leads importados (230 no CRM simulado) | 100 | 230 |
@@ -14,7 +14,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr). Escopo: [docs/prd](docs/prd/0001-revisao-tecnica.md).
 
-**Antes de publicar em produção:** rodar as três migrations novas (conferindo `external_id` duplicado), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
+**Antes de publicar em produção:** rodar as quatro migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
 
 O CRM real não estava acessível: a sincronização foi validada contra um CRM simulado a partir do README ([ADR 0001](docs/adr/0001-crm-simulado.md)).
 
@@ -236,11 +236,11 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 - **Local:** `composer.json`, `composer.lock`
 - **Impacto:** vulnerabilidades conhecidas sem correção.
 - **Risco:** alto.
-- **Recomendação:** em duas etapas. (1) `composer update "symfony/*"` com PHP 8.1: medido numa cópia, os alertas caem de **51 para 29**, todos do `laravel/framework`. (2) Atualizar o Laravel para uma versão com suporte, um salto por vez, apoiado nos testes.
-- **Justificativa:** não apliquei a etapa 1 porque ela passa a exigir PHP 8.1 ou mais, e não sei a versão de produção.
+- **Recomendação:** em duas etapas. (1) `composer update "symfony/*" --with-dependencies` com PHP 8.2: medido numa cópia, os alertas caem de **51 para 29**, todos do `laravel/framework`. (2) Atualizar o Laravel para uma versão com suporte, um salto por vez, apoiado nos testes.
+- **Justificativa:** não apliquei a etapa 1 porque ela passa a exigir PHP 8.2 (o `composer.json` aceita 8.0), e não sei a versão de produção.
 - **Alteração implementada:** não.
 - **Testes:** não se aplica. A etapa 1 foi medida, não testada com a suíte.
-- **Observações:** o `nunomaduro/larastan` foi renomeado para `larastan/larastan`.
+- **Observações:** o `nunomaduro/larastan` foi renomeado para `larastan/larastan`. Dos alertas do `laravel/framework`, o código já contorna os que tocam esta API: `Rule::in` frouxo (regra `string` antes), CRLF e lentidão na regra de e-mail (recusa espaços e limita o tamanho antes) e atribuição em massa (só `validated()`). Os de Blade, URL assinada, upload e PostgreSQL são de recursos que a aplicação não usa. O de negação de serviço por JSON **não** está contornado. No Symfony há um alerta alto de lentidão ao ler cabeçalhos (`http-foundation`), que só a etapa 1 resolve.
 
 ### 19. Leitura dos leads sem autenticação (mantido)
 
@@ -338,11 +338,38 @@ Segunda passada, atacando a API em execução. Detalhes no [ADR 0005](docs/adr/0
 - **Testes:** `LeadInputTest`.
 - **Observações:** o `LIKE` com `%` no início não usa índice; com muito volume, usar busca textual (FTS).
 
+### 27. E-mail duplicado por requisições simultâneas
+
+- **Problema:** a unicidade era conferida só na validação, antes de gravar.
+- **Local:** `database/migrations/2026_12_07_000003_add_unique_email_to_manual_leads.php`, `app/Exceptions/Handler.php`
+- **Impacto:** o mesmo contato cadastrado duas vezes (duplo clique, automação que repete a chamada).
+- **Risco:** médio.
+- **Recomendação:** garantir no banco.
+- **Justificativa:** só o banco enxerga duas gravações ao mesmo tempo.
+- **Alteração implementada:** sim. Índice único em `lower(email)` para leads criados pela API; a violação responde 422.
+- **Testes:** `LeadConcurrencyTest`.
+- **Observações:** não vale para leads do CRM, para nenhum ser perdido por e-mail repetido. Antes de migrar, conferir duplicados: `select lower(email), count(*) from leads where external_id is null and deleted_at is null group by 1 having count(*) > 1`.
+
+### 28. Lead finalizado podia ser reaberto por edição simultânea
+
+- **Problema:** o status era lido, conferido e só depois gravado.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** um lead `WON` voltava para o funil, distorcendo os números.
+- **Risco:** médio.
+- **Recomendação:** pôr a condição no próprio `UPDATE`.
+- **Justificativa:** é atômico e não exige trava (o SQLite não tem trava de linha).
+- **Alteração implementada:** sim.
+- **Testes:** `LeadConcurrencyTest`.
+- **Observações:** edições simultâneas dos demais campos continuam valendo a última.
+
 ### Mudanças de comportamento que os clientes podem notar
 
 - Dados fora do formato agora recebem 422 (antes eram aceitos ou apagados em silêncio). Um cliente que reenvie o lead inteiro com um dado antigo inválido também receberá 422.
 - `per_page` acima de 100 recebe 422.
 - `/api/user`, `/` e `/sanctum/csrf-cookie` deixaram de existir.
+- `page` e `per_page`, antes ignorados, passam a paginar a resposta.
+- Em `/api/leads/abc` (id não numérico) o 404 traz `{"message":"Recurso não encontrado"}`.
+- `POST` e `PUT` com `Content-Type` diferente de JSON ou formulário recebem 415.
 
 ## O que eu faria com mais tempo
 
