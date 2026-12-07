@@ -11,6 +11,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Support\Str;
 use Throwable;
 
 class SyncLeads extends Command
@@ -25,10 +26,21 @@ class SyncLeads extends Command
     {
         $imported = 0;
         $failed = 0;
+        $brokenPages = 0;
+        $start = microtime(true);
+
+        // Todas as linhas desta execução ficam ligadas pelo mesmo identificador
+        Log::withContext(['sync_id' => (string) Str::uuid()]);
+        Log::info('Sincronização de leads iniciada');
+
+        $onPageError = function (int $page, Throwable $e) use (&$brokenPages) {
+            $brokenPages++;
+            Log::error('Página do CRM não importada', ['page' => $page, 'exception' => get_class($e)]);
+        };
 
         try {
             // Em lotes: uma busca por lote em vez de uma por lead
-            foreach (LazyCollection::make(fn () => yield from $client->getLeads())->chunk(self::BATCH) as $items) {
+            foreach (LazyCollection::make(fn () => yield from $client->getLeads($onPageError))->chunk(self::BATCH) as $items) {
                 $existing = Lead::withTrashed()
                     ->whereIn('external_id', $items->pluck('id')->filter(fn ($id) => is_int($id))->all())
                     ->get()
@@ -59,9 +71,20 @@ class SyncLeads extends Command
             return Command::FAILURE;
         }
 
+        Log::info('Sincronização de leads concluída', [
+            'imported' => $imported,
+            'failed' => $failed,
+            'broken_pages' => $brokenPages,
+            'seconds' => round(microtime(true) - $start, 1),
+        ]);
+
         $this->info("Leads importados: {$imported}. Com erro: {$failed}.");
 
-        return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
+        if ($brokenPages > 0) {
+            $this->error("Páginas do CRM não importadas: {$brokenPages}. Veja o log.");
+        }
+
+        return $failed === 0 && $brokenPages === 0 ? Command::SUCCESS : Command::FAILURE;
     }
 
     /**

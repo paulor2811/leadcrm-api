@@ -9,6 +9,7 @@ use App\Http\Resources\LeadResource;
 use App\Models\Lead;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeadController extends Controller
@@ -106,6 +107,7 @@ class LeadController extends Controller
         $data['status'] ??= 'NEW';
 
         $lead = Lead::create($data);
+        Log::info('Lead criado', ['lead_id' => $lead->id]);
 
         return response()->json($lead, 201);
     }
@@ -125,6 +127,7 @@ class LeadController extends Controller
             }
 
             $lead->update($data);
+            Log::info('Lead alterado', ['lead_id' => $lead->id, 'fields' => array_keys($data)]);
 
             return response()->json($lead);
         });
@@ -139,6 +142,7 @@ class LeadController extends Controller
         }
 
         $lead->delete();
+        Log::info('Lead removido', ['lead_id' => $lead->id]);
 
         return response()->json(['message' => 'Lead removido com sucesso']);
     }
