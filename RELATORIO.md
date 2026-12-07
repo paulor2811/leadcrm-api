@@ -32,7 +32,7 @@ Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr
 
 **Antes de publicar em produção:** rodar as sete migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada, permissão de escrita do servidor web em `storage/` e no banco e confirmar que o cron executa `schedule:run`.
 
-Além dos testes, a API em execução foi atacada manualmente, e o código foi conferido contra as listas da OWASP para [Laravel](https://cheatsheetseries.owasp.org/cheatsheets/Laravel_Cheat_Sheet.html) e [APIs](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
+**Como foi validado:** testes automatizados (99), teste de carga com [k6](https://k6.io) (seção "Resiliência, logs e carga"), ataques manuais à API em execução e o código foi conferido contra as listas da OWASP para [Laravel](https://cheatsheetseries.owasp.org/cheatsheets/Laravel_Cheat_Sheet.html) e [APIs](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
 
 O CRM real não estava acessível: a sincronização foi validada contra um CRM simulado a partir do README ([ADR 0001](docs/adr/0001-crm-simulado.md)).
 
