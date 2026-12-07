@@ -80,7 +80,7 @@ class LeadController extends Controller
 
         $data = $request->validate([
             'name' => 'sometimes|required|string|max:255',
-            'email' => ['sometimes', 'required', 'email', Rule::unique('leads', 'email')->withoutTrashed()],
+            'email' => ['sometimes', 'required', 'email', Rule::unique('leads', 'email')->ignore($lead->id)->withoutTrashed()],
             'phone' => 'nullable|string',
             'company' => 'nullable|string',
             'source' => 'sometimes|string',
@@ -88,8 +88,8 @@ class LeadController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        // Leads ganhos ou perdidos não podem mais mudar de status
-        if ($lead->status != $request->status && in_array($lead->status, ['WON', 'LOST'])) {
+        // Leads ganhos ou perdidos não mudam mais de status; os outros dados continuam editáveis
+        if ($lead->isClosed() && isset($data['status']) && $data['status'] !== $lead->status) {
             return response()->json(['message' => 'Não é possível alterar o status de um lead finalizado'], 400);
         }
 

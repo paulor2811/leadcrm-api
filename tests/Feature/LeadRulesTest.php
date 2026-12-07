@@ -18,6 +18,28 @@ class LeadRulesTest extends TestCase
         $this->withHeader('X-Api-Key', 'test-key');
     }
 
+    public function test_finished_lead_accepts_notes_but_not_a_new_status()
+    {
+        $lead = Lead::factory()->create(['status' => 'WON']);
+
+        $this->putJson("/api/leads/{$lead->id}", ['notes' => 'Contrato assinado'])->assertOk();
+        $this->putJson("/api/leads/{$lead->id}", ['status' => 'WON'])->assertOk();
+        $this->putJson("/api/leads/{$lead->id}", ['status' => 'NEW'])->assertStatus(400);
+
+        $this->assertDatabaseHas('leads', ['id' => $lead->id, 'status' => 'WON', 'notes' => 'Contrato assinado']);
+    }
+
+    public function test_update_accepts_the_lead_own_email_but_not_another()
+    {
+        $lead = Lead::factory()->create();
+        $other = Lead::factory()->create();
+
+        $this->putJson("/api/leads/{$lead->id}", ['email' => $lead->email])->assertOk();
+        $this->putJson("/api/leads/{$lead->id}", ['email' => $other->email])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+    }
+
     public function test_search_respects_the_other_filters()
     {
         $wanted = Lead::factory()->create(['name' => 'Ana Silva', 'status' => 'QUALIFIED', 'source' => 'INSTAGRAM']);
