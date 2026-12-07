@@ -40,6 +40,11 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 - O sync busca os leads existentes por lote.
 - A listagem completa não estoura a memória com a base grande.
 
+### 6. Resiliência
+- Falha do CRM não derruba a API nem impede as demais páginas.
+- Cada requisição e cada sync podem ser seguidos pelo log, sem dados pessoais.
+- Nenhum erro 5xx no teste de carga.
+
 ## Fora do escopo
 
 - Atualizar o Laravel e o Symfony ([ADR 0007](../adr/0007-dependencias-vulneraveis.md)).
@@ -62,4 +67,4 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 
 ## Resultado
 
-Os critérios das cinco frentes foram atendidos e estão cobertos por testes: 92 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
+Os critérios das seis frentes foram atendidos e estão cobertos por testes: 99 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).

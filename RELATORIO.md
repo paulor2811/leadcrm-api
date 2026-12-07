@@ -6,7 +6,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 | Verificação | Código recebido | Depois |
 |---|---|---|
-| Testes | 20 | 92 |
+| Testes | 20 | 99 |
 | `composer analyse` | 14 erros | 0 |
 | `composer lint` | 10 arquivos | 0 |
 | Leads importados (230 no CRM simulado) | 100 | 230 |
@@ -14,7 +14,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr). Escopo: [docs/prd](docs/prd/0001-revisao-tecnica.md).
 
-**Antes de publicar em produção:** rodar as cinco migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
+**Antes de publicar em produção:** rodar as sete migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada, permissão de escrita do servidor web em `storage/` e no banco e confirmar que o cron executa `schedule:run`.
 
 Além dos testes, a API em execução foi atacada manualmente, e o código foi conferido contra as listas da OWASP para [Laravel](https://cheatsheetseries.owasp.org/cheatsheets/Laravel_Cheat_Sheet.html) e [APIs](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
 
@@ -218,7 +218,7 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 - **Justificativa:** consultas e relatórios ficam coerentes.
 - **Alteração implementada:** sim.
 - **Testes:** telefone ausente continua nulo.
-- **Observações:** registros já gravados com `""` não foram alterados.
+- **Observações:** os registros já gravados com `""` (telefone, empresa e observações) viram `null` por uma migration, sem alterar `updated_at`.
 
 ### 17. Pacote de CORS abandonado e rota de exemplo
 
@@ -404,6 +404,58 @@ Medido num SQLite à parte, com até 20 mil leads (listagem até 60 mil), contan
 - **Alteração implementada:** sim. Índices em `created_at` e em `lower(email)`. Já existiam: PK em `id`, único em `external_id`, e índices em `status` e `source`.
 - **Testes:** planos conferidos com `EXPLAIN QUERY PLAN`.
 - **Observações:** **não há chave estrangeira porque não há relacionamento** (origem e status são códigos; as origens vivem no CRM). O índice original em `email` ficou sem uso e pode sair. A busca por trecho (`%texto%`) não usa índice; com muito volume, FTS5. Filtrar por status ou origem ainda ordena em memória; um índice composto com `created_at` resolveria se isso pesar.
+
+## Resiliência, logs e carga
+
+Decisões no [ADR 0009](docs/adr/0009-resiliencia-e-logs.md); números em [docs/testes-de-carga.md](docs/testes-de-carga.md).
+
+### 32. Uma falha parcial do CRM interrompia o resto do sync
+
+- **Problema:** uma página com erro encerrava a importação; o limite de requisições (429) não era repetido.
+- **Local:** `app/Services/CrmApiClient.php`, `app/Console/Commands/SyncLeads.php`
+- **Impacto:** os leads das páginas seguintes esperavam o CRM se acertar.
+- **Risco:** médio.
+- **Recomendação:** pular a página, registrar e seguir.
+- **Justificativa:** um problema local não deve parar o todo.
+- **Alteração implementada:** sim. Repete em falha de rede, 5xx e 429; pula a página que continuar falhando; desiste após 3 seguidas; termina com erro se algo ficou para trás.
+- **Testes:** `LeadResilienceTest`. Com o CRM simulado desligado, a API continuou lendo e criando leads, e o sync seguinte à volta importou os 230.
+- **Observações:** sem a primeira página não há como saber quantas existem, então o sync para.
+
+### 33. Não dava para saber o que aconteceu
+
+- **Problema:** quase nada era registrado, e as linhas não se ligavam a uma requisição.
+- **Local:** `app/Http/Middleware/`, controller, sync, `.env.example`
+- **Impacto:** investigar um problema dependia de adivinhação.
+- **Risco:** médio.
+- **Recomendação:** usar o log do Laravel com contexto e níveis.
+- **Justificativa:** é o padrão do framework, sem pacote novo.
+- **Alteração implementada:** sim. `request_id` em cada linha e no cabeçalho `X-Request-Id`; `sync_id` por execução; escritas por id; chave recusada; início e resumo do sync; canal `daily` (14 dias) e nível `info`.
+- **Testes:** `LeadResilienceTest`.
+- **Observações:** os logs não levam nome, e-mail, telefone nem a chave. Exceções não tratadas seguem registradas pelo Laravel e podem conter valores de consultas.
+
+### 34. Escritas travavam sob carga
+
+- **Problema:** no modo padrão do SQLite, gravar bloqueia a leitura.
+- **Local:** `database/migrations/2026_12_07_000006_enable_sqlite_wal.php`
+- **Impacto:** lentidão com uso simultâneo, e a API esperando o sync.
+- **Risco:** médio.
+- **Recomendação:** ligar o modo WAL.
+- **Justificativa:** é a opção indicada para leitura e escrita concorrentes no SQLite.
+- **Alteração implementada:** sim.
+- **Testes:** carga com k6: de 81 para 154 requisições por segundo; p95 de escrita de 2,73 s para 0,61 s.
+- **Observações:** o backup deve usar `sqlite3 .backup` (há arquivos `-wal` ao lado do banco); WAL não funciona em disco de rede.
+
+### 35. Cache sem permissão derruba a API inteira (observado)
+
+- **Problema:** o limite de requisições usa o cache em arquivo; se o usuário do servidor web não puder gravar nele, toda requisição responde 500.
+- **Local:** `storage/framework/cache`
+- **Impacto:** indisponibilidade total.
+- **Risco:** alto, se o deploy rodar comandos com outro usuário.
+- **Recomendação:** garantir dono e permissão de `storage/` no deploy, ou usar Redis para o cache.
+- **Justificativa:** é configuração de ambiente, não de código.
+- **Alteração implementada:** não. Corrigido só no ambiente de carga, onde apareceu.
+- **Testes:** observado ao subir o teste de carga.
+- **Observações:** entra na lista de conferência do deploy.
 
 ### Mudanças de comportamento que os clientes podem notar
 
