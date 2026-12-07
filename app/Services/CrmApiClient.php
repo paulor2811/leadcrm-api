@@ -2,9 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\Lead;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use UnexpectedValueException;
 
 class CrmApiClient
@@ -41,12 +45,38 @@ class CrmApiClient
         } while ($page++ < (int) $response->json('meta.last_page', 1));
     }
 
+    /**
+     * Origens cadastradas no CRM, em cache para a criação de leads não depender dele.
+     */
     public function getSources(): array
     {
-        $response = Http::withToken(config('services.crm_api.token'))
-            ->acceptJson()
-            ->get(config('services.crm_api.url') . '/sources');
+        if ($cached = Cache::get('crm.sources')) {
+            return $cached;
+        }
 
-        return collect($response->json('data'))->pluck('code')->all();
+        try {
+            $response = Http::withToken(config('services.crm_api.token'))
+                ->acceptJson()
+                ->timeout(5)
+                ->get(config('services.crm_api.url').'/sources')
+                ->throw();
+
+            $sources = collect($response->json('data'))->pluck('code')->filter()->all();
+
+            if ($sources === []) {
+                throw new UnexpectedValueException('Resposta do CRM sem origens.');
+            }
+
+            Cache::forever('crm.sources.last', $sources);
+            Cache::put('crm.sources', $sources, now()->addHour());
+        } catch (Throwable $e) {
+            Log::warning('Origens do CRM indisponíveis', ['error' => $e->getMessage()]);
+
+            // Prazo curto: evita insistir num CRM fora e volta logo quando ele voltar
+            $sources = Cache::get('crm.sources.last', Lead::SOURCES);
+            Cache::put('crm.sources', $sources, now()->addMinutes(5));
+        }
+
+        return $sources;
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreLeadRequest;
 use App\Http\Resources\LeadResource;
 use App\Models\Lead;
+use App\Services\CrmApiClient;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -70,7 +71,7 @@ class LeadController extends Controller
         return response()->json($lead, 201);
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, CrmApiClient $crm, $id)
     {
         $lead = Lead::find($id);
 
@@ -78,12 +79,15 @@ class LeadController extends Controller
             return response()->json(['error' => 'Lead not found'], 404);
         }
 
+        // A origem atual segue válida mesmo que tenha saído do cadastro do CRM
+        $sources = $request->has('source') ? array_merge($crm->getSources(), [$lead->source]) : [];
+
         $data = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'email' => ['sometimes', 'required', 'email', Rule::unique('leads', 'email')->ignore($lead->id)->withoutTrashed()],
             'phone' => 'nullable|string',
             'company' => 'nullable|string',
-            'source' => 'sometimes|string',
+            'source' => ['sometimes', 'string', Rule::in($sources)],
             'status' => 'sometimes|string|in:' . implode(',', Lead::STATUSES),
             'notes' => 'nullable|string',
         ]);
