@@ -4,10 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Lead extends Model
 {
     use HasFactory;
+
+    // Lead removido fica no banco: guarda o histórico e impede que o sync o recrie
+    use SoftDeletes;
 
     const STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST'];
 
@@ -15,7 +19,7 @@ class Lead extends Model
     protected $fillable = ['name', 'email', 'phone', 'company', 'source', 'status', 'notes'];
 
     // O JSON bruto do CRM é de uso interno e não sai em nenhuma resposta
-    protected $hidden = ['raw_payload'];
+    protected $hidden = ['raw_payload', 'deleted_at'];
 
     protected $casts = [
         'synced_at' => 'datetime',

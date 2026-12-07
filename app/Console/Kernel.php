@@ -15,7 +15,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        $schedule->command('leads:sync')->hourly();
+        // A trava expira em 30 min para um processo morto não bloquear o sync o dia todo
+        $schedule->command('leads:sync')->hourly()->withoutOverlapping(30);
     }
 
     /**
