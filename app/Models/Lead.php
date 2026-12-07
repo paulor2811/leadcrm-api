@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class Lead extends Model
 {
@@ -22,11 +24,38 @@ class Lead extends Model
     protected $fillable = ['name', 'email', 'phone', 'company', 'source', 'status', 'notes'];
 
     // O JSON bruto do CRM é de uso interno e não sai em nenhuma resposta
-    protected $hidden = ['raw_payload', 'deleted_at'];
+    protected $hidden = ['raw_payload', 'deleted_at', 'search_text'];
 
     protected $casts = [
         'synced_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Lead $lead) {
+            $lead->search_text = self::normalizeForSearch("{$lead->name}\n{$lead->email}\n{$lead->company}");
+        });
+    }
+
+    // O SQLite não ignora acentos: a busca compara versões sem acento e em minúsculas
+    public static function normalizeForSearch(string $value): string
+    {
+        return Str::lower(Str::ascii($value));
+    }
+
+    public function scopeSearch(Builder $query, string $term): void
+    {
+        $term = self::normalizeForSearch($term);
+
+        if ($term === '') {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        // % e _ digitados pelo usuário são texto, não curingas
+        $query->whereRaw("search_text LIKE ? ESCAPE '\\'", ['%'.addcslashes($term, '\\%_').'%']);
+    }
 
     public function isClosed()
     {
