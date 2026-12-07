@@ -32,7 +32,7 @@ Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr
 
 **Antes de publicar em produção:** rodar as sete migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada, permissão de escrita do servidor web em `storage/` e no banco e confirmar que o cron executa `schedule:run`.
 
-**Como foi validado:** testes automatizados (99), teste de carga com [k6](https://k6.io) (seção "Resiliência, logs e carga"), ataques manuais à API em execução e o código foi conferido contra as listas da OWASP para [Laravel](https://cheatsheetseries.owasp.org/cheatsheets/Laravel_Cheat_Sheet.html) e [APIs](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
+**Como foi validado:** testes automatizados (99), teste de carga com [k6](https://k6.io) (seção "Resiliência, logs e carga"), ataques manuais à API em execução e conferência do código contra as listas da OWASP para [Laravel](https://cheatsheetseries.owasp.org/cheatsheets/Laravel_Cheat_Sheet.html) e [APIs](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
 
 O CRM real não estava acessível: a sincronização foi validada contra um CRM simulado a partir do README ([ADR 0001](docs/adr/0001-crm-simulado.md)).
 
@@ -424,7 +424,30 @@ Medido num SQLite à parte, com até 20 mil leads (listagem até 60 mil), contan
 
 ## Resiliência, logs e carga
 
-Decisões no [ADR 0009](docs/adr/0009-resiliencia-e-logs.md); números em [docs/testes-de-carga.md](docs/testes-de-carga.md).
+Decisões no [ADR 0009](docs/adr/0009-resiliencia-e-logs.md).
+
+### Teste de carga com k6
+
+Os testes automatizados mostram que cada regra funciona; não mostram como a API se comporta com muita gente usando ao mesmo tempo. Para isso usei o **k6**, ferramenta de mercado para teste de carga, contra um servidor Apache separado (o servidor de desenvolvimento do PHP não serve para medir), com 5.000 leads.
+
+O roteiro ([tests/load/api.js](tests/load/api.js)) mistura 75% de consultas, 15% de cadastros com edição e remoção, e 10% de pedidos hostis (JSON quebrado, código malicioso, corpo gigante, chave errada). A rodada falha se houver qualquer erro 500, qualquer resposta diferente da esperada, ou se 95% dos pedidos (p95) passarem de 1 s na leitura ou 2 s na escrita.
+
+| Cenário (90 s cada) | Pedidos | Por segundo | p95 leitura | p95 escrita | Erros 500 |
+|---|---|---|---|---|---|
+| 50 usuários, antes do ponto 34 | 7.280 | 81 | 1,47 s | 2,73 s | 0 |
+| 50 usuários, depois do ponto 34 | 13.900 | 154 | 0,26 s | 0,61 s | 0 |
+| 200 usuários | 18.647 | 175 | 1,37 s | 3,86 s | 0 |
+
+**O que o teste mostrou:**
+
+- Nenhum erro 500 e nenhuma resposta errada, inclusive com os pedidos hostis no meio da carga.
+- Até 50 usuários simultâneos, dentro das metas. Com 200 fica lento, mas não cai.
+- Revelou dois problemas que os testes automatizados não pegariam: a escrita travando a leitura (ponto 34) e a API inteira fora do ar por permissão de pasta (ponto 35).
+- O limite do sistema é o SQLite, que grava um pedido de cada vez (picos de até 20 s na escrita com 200 usuários).
+
+Os números são de uma máquina de desenvolvimento: servem para comparar mudanças, não para prometer capacidade em produção. Como rodar: [docs/testes-de-carga.md](docs/testes-de-carga.md).
+
+
 
 ### 32. Uma falha em parte do CRM parava a sincronização inteira
 
