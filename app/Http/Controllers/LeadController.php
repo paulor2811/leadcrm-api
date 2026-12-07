@@ -12,6 +12,8 @@ class LeadController extends Controller
 {
     public function index(Request $request)
     {
+        $request->validate(['search' => 'nullable|string|max:255']);
+
         $query = Lead::query();
 
         if ($request->has('status')) {
@@ -23,9 +25,14 @@ class LeadController extends Controller
         }
 
         if ($request->has('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                ->orWhere('email', 'like', '%' . $request->search . '%')
-                ->orWhere('company', 'like', '%' . $request->search . '%');
+            $term = '%'.$request->search.'%';
+
+            // Agrupado para o OR não anular os filtros de status e origem
+            $query->where(function ($query) use ($term) {
+                $query->where('name', 'like', $term)
+                    ->orWhere('email', 'like', $term)
+                    ->orWhere('company', 'like', $term);
+            });
         }
 
         $leads = $query->orderBy('created_at', 'desc')->get();
