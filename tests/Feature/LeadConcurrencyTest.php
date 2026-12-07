@@ -41,4 +41,19 @@ class LeadConcurrencyTest extends TestCase
 
         $this->assertDatabaseHas('leads', ['id' => $lead->id, 'status' => 'WON']);
     }
+
+    public function test_failed_edit_does_not_leave_the_status_half_saved(): void
+    {
+        $lead = Lead::factory()->create(['status' => 'NEW']);
+
+        // O e-mail é tomado por outra requisição depois que o status já foi gravado
+        Lead::updating(fn () => DB::table('leads')->insert([
+            'name' => 'Concorrente', 'email' => 'novo@example.com', 'source' => 'WEBSITE', 'status' => 'NEW',
+        ]));
+
+        $this->putJson("/api/leads/{$lead->id}", ['status' => 'CONTACTED', 'email' => 'novo@example.com'], self::KEY)
+            ->assertStatus(422);
+
+        $this->assertDatabaseHas('leads', ['id' => $lead->id, 'status' => 'NEW']);
+    }
 }

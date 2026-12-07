@@ -7,6 +7,7 @@ use App\Http\Requests\StoreLeadRequest;
 use App\Http\Requests\UpdateLeadRequest;
 use App\Http\Resources\LeadResource;
 use App\Models\Lead;
+use Illuminate\Support\Facades\DB;
 
 class LeadController extends Controller
 {
@@ -91,15 +92,18 @@ class LeadController extends Controller
         $data = $request->validated();
 
         // Leads ganhos ou perdidos não mudam mais de status; os outros dados continuam editáveis
-        // A condição vai no próprio UPDATE: outra requisição pode fechar o lead depois da leitura
-        if (isset($data['status']) && $data['status'] !== $lead->status
-            && ! Lead::whereKey($lead->id)->whereNotIn('status', Lead::CLOSED_STATUSES)->update(['status' => $data['status']])) {
-            return response()->json(['message' => 'Não é possível alterar o status de um lead finalizado'], 400);
-        }
+        // São duas gravações: se a segunda falhar, o status também volta atrás
+        return DB::transaction(function () use ($lead, $data) {
+            // A condição vai no próprio UPDATE: outra requisição pode fechar o lead depois da leitura
+            if (isset($data['status']) && $data['status'] !== $lead->status
+                && ! Lead::whereKey($lead->id)->whereNotIn('status', Lead::CLOSED_STATUSES)->update(['status' => $data['status']])) {
+                return response()->json(['message' => 'Não é possível alterar o status de um lead finalizado'], 400);
+            }
 
-        $lead->update($data);
+            $lead->update($data);
 
-        return response()->json($lead);
+            return response()->json($lead);
+        });
     }
 
     public function destroy($id)
