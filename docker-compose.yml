@@ -1,0 +1,31 @@
+services:
+  app:
+    build: ./docker/app
+    working_dir: /app
+    volumes:
+      - .:/app
+      # Dependências ficam num volume: instalação rápida e fora da pasta do projeto
+      - vendor:/app/vendor
+    ports:
+      # Só acessível pela própria máquina
+      - "127.0.0.1:8000:8000"
+    command: >
+      sh -c "composer install --no-interaction
+      && ([ -f .env ] || (cp docker/env.example .env && php artisan key:generate))
+      && touch database/database.sqlite
+      && php artisan migrate --force
+      && php artisan serve --host=0.0.0.0 --port=8000"
+    depends_on:
+      - crm-mock
+
+  # Simula o CRM central (ver docs/adr/0001-crm-simulado.md)
+  crm-mock:
+    image: php:8.2-cli
+    volumes:
+      - ./docker/crm-mock:/mock:ro
+    environment:
+      CRM_API_TOKEN: ${CRM_API_TOKEN:-token-local}
+    command: php -S 0.0.0.0:8080 /mock/router.php
+
+volumes:
+  vendor:
