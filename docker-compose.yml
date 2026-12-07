@@ -1,6 +1,7 @@
 services:
   app:
     build: ./docker/app
+    restart: unless-stopped
     working_dir: /app
     volumes:
       - .:/app
@@ -26,6 +27,40 @@ services:
     environment:
       CRM_API_TOKEN: ${CRM_API_TOKEN:-token-local}
     command: php -S 0.0.0.0:8080 /mock/router.php
+
+  # Teste de carga: só sobem com --profile load (ver docs/testes-de-carga.md)
+  app-load:
+    profiles: [load]
+    build: ./docker/load
+    working_dir: /app
+    volumes:
+      - .:/app
+      - vendor:/app/vendor
+    # Cache próprio: o do projeto pertence ao usuário do outro contêiner e o Apache não conseguiria gravar
+    tmpfs:
+      - /app/storage/framework/cache/data:mode=1777
+    environment:
+      # Banco próprio, descartável, para não misturar com o de desenvolvimento
+      DB_DATABASE: /tmp/load.sqlite
+      LOG_CHANNEL: stderr
+      API_RATE_LIMIT: 1000000
+    command: >
+      sh -c "touch /tmp/load.sqlite
+      && php artisan migrate --force
+      && php docker/load/seed.php
+      && chown www-data /tmp/load.sqlite
+      && apache2-foreground"
+
+  k6:
+    profiles: [load]
+    image: grafana/k6:latest
+    volumes:
+      - ./tests/load:/scripts:ro
+    environment:
+      VUS: ${VUS:-50}
+    command: run /scripts/api.js
+    depends_on:
+      - app-load
 
 volumes:
   vendor:
