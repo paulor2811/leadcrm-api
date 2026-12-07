@@ -11,7 +11,11 @@ class Lead extends Model
 
     const STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST'];
 
-    protected $guarded = [];
+    // Só os campos do lead. As colunas de controle (external_id etc.) são gravadas apenas pelo sync.
+    protected $fillable = ['name', 'email', 'phone', 'company', 'source', 'status', 'notes'];
+
+    // O JSON bruto do CRM é de uso interno e não sai em nenhuma resposta
+    protected $hidden = ['raw_payload'];
 
     protected $casts = [
         'synced_at' => 'datetime',

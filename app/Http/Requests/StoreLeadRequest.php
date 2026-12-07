@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Lead;
 use App\Services\CrmApiClient;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,8 +34,9 @@ class StoreLeadRequest extends FormRequest
             'email' => 'required|email|unique:leads,email',
             'phone' => 'nullable|string|max:20',
             'company' => 'nullable|string|max:255',
-            'source' => ['required', Rule::in($sources)],
-            'status' => 'nullable|string',
+            // 'string' antes do Rule::in: o Laravel 9 compara de forma frouxa (alerta do composer audit)
+            'source' => ['required', 'string', Rule::in($sources)],
+            'status' => ['nullable', 'string', Rule::in(Lead::STATUSES)],
             'notes' => 'nullable|string',
         ];
     }
