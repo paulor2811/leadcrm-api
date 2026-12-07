@@ -12,6 +12,20 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 | Leads importados (230 no CRM simulado) | 100 | 230 |
 | `composer audit` | 51 alertas | 51 alertas: decidi não atualizar (ponto 18) |
 
+**Os pontos mais graves**, todos corrigidos:
+
+| Ponto | O que acontecia |
+|---|---|
+| 1 | Sem `APP_API_KEY` configurada, qualquer pessoa alterava e apagava leads |
+| 5 | Só os 100 primeiros leads do CRM eram importados, sem aviso |
+| 6 | Com o CRM fora do ar, a sincronização dizia que tinha dado certo |
+| 9 | A busca anulava os filtros de status e origem |
+| 23 | As datas importadas ficavam com 3 horas de diferença |
+| 24 | A sincronização gravava qualquer dado do CRM, e podia sobrescrever um lead cadastrado pela API |
+| 30 | A listagem completa cairia com a base grande |
+
+Os principais riscos que **mantive**, com o motivo: leitura dos leads sem chave (ponto 19) e bibliotecas com alertas de segurança (ponto 18).
+
 **Como ler:** cada ponto explica o problema com o contexto, onde está, o que causa, o risco, o que recomendo e por quê, o que foi feito e como foi testado. "Mantido" significa que analisei e decidi não mudar, com o motivo. A numeração segue a ordem em que os pontos foram analisados.
 
 Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr). Escopo: [docs/prd](docs/prd/0001-revisao-tecnica.md).
@@ -127,7 +141,7 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 ### 9. A busca ignorava os filtros de status e origem
 
 - **Problema:** A listagem permite filtrar por status e origem e também buscar por texto. Quando havia busca, as condições se misturavam no banco e os filtros deixavam de valer.
-- **Local:** `app/Http/Controllers/LeadController.php`
+- **Local:** `app/Http/Controllers/LeadController.php`, `app/Models/Lead.php`
 - **Impacto:** Quem pedisse "leads qualificados chamados Silva" recebia leads de qualquer status, e podia agir sobre o lead errado.
 - **Risco:** Alto.
 - **Recomendação:** Agrupar as condições da busca entre parênteses.
@@ -151,7 +165,7 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 ### 11. Salvar um lead sem mudar o e-mail dava erro
 
 - **Problema:** O e-mail não pode se repetir. Na edição, o sistema não descontava o próprio lead e acusava que o e-mail dele "já estava em uso".
-- **Local:** `app/Http/Controllers/LeadController.php`
+- **Local:** `app/Http/Requests/LeadRequest.php`, `app/Http/Requests/UpdateLeadRequest.php`
 - **Impacto:** Sistemas que enviam o lead completo ao salvar recebiam erro sempre.
 - **Risco:** Médio.
 - **Recomendação:** Ignorar o próprio lead na conferência.
@@ -266,7 +280,7 @@ Itens que merecem conversa com o time antes de qualquer mudança:
 - **Rotas de depuração.** As rotas `_ignition/*` vêm de um pacote de desenvolvimento. Respondem "não encontrado" com `APP_DEBUG=false` e não são instaladas com `composer install --no-dev`: publicar sempre assim.
 - **Histórico do funil.** Não se guarda quando cada lead mudou de status, o que impede medir a conversão.
 - **Saltos no funil.** É possível ir de `NEW` direto para `WON`. Eu manteria até o time definir a regra.
-- **Limite de pedidos.** São 60 por minuto por endereço IP. Atrás de um proxy mal configurado (`TrustProxies`), todos os clientes dividiriam o mesmo limite.
+- **Limite de pedidos.** São 60 por minuto por endereço IP (ajustável em `API_RATE_LIMIT`). Atrás de um proxy mal configurado (`TrustProxies`), todos os clientes dividiriam o mesmo limite.
 
 ## Endurecimento da entrada, do sync e das respostas
 
@@ -460,7 +474,7 @@ Decisões no [ADR 0009](docs/adr/0009-resiliencia-e-logs.md); números em [docs/
 - **Testes:** Observado ao subir o teste de carga.
 - **Observações:** Entrou na lista de conferência antes de publicar.
 
-### Mudanças de comportamento que os clientes podem notar
+## Mudanças que os clientes da API podem notar
 
 - Dados fora do formato agora recebem 422 (antes eram aceitos ou apagados em silêncio). Um cliente que reenvie o lead inteiro com um dado antigo inválido também receberá 422.
 - `per_page` acima de 100 recebe 422.
@@ -479,6 +493,7 @@ Decisões no [ADR 0009](docs/adr/0009-resiliencia-e-logs.md); números em [docs/
 6. Anonimização para pedidos de exclusão (LGPD).
 7. Tornar a paginação obrigatória, ou criar uma `/api/v2` com erros padronizados.
 8. Índice único de e-mail também para os leads do CRM, depois de o time definir se o e-mail pode se repetir.
+9. Trocar o SQLite por MySQL ou PostgreSQL se o volume de escrita crescer: é o primeiro limite que o teste de carga mostrou.
 
 ## Dúvidas para o time
 
