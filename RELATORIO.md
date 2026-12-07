@@ -1,5 +1,23 @@
 # Relatório da revisão técnica
 
+## Resumo
+
+A prioridade foi: **segurança**, depois **não perder leads**, depois **regras de negócio**. Tudo sem quebrar quem já consome a API e sem contrariar o README.
+
+| Verificação | Código recebido | Depois |
+|---|---|---|
+| Testes | 20 | 46 |
+| `composer analyse` | 14 erros | 0 |
+| `composer lint` | 10 arquivos | 0 |
+| Leads importados (230 no CRM simulado) | 100 | 230 |
+| `composer audit` | 51 alertas | 51 alertas (ver ponto 18) |
+
+Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr). Escopo: [docs/prd](docs/prd/0001-revisao-tecnica.md).
+
+**Antes de publicar em produção:** rodar as duas migrations novas (conferindo `external_id` duplicado), garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
+
+O CRM real não estava acessível: a sincronização foi validada contra um CRM simulado a partir do README ([ADR 0001](docs/adr/0001-crm-simulado.md)).
+
 ## Segurança
 
 ### 1. Escritas liberadas sem chave configurada
@@ -185,3 +203,88 @@
 - **Alteração implementada:** não.
 - **Testes:** não se aplica.
 - **Observações:** combinar com os times que consomem a API.
+
+## Limpeza e plataforma
+
+### 16. Telefone não informado virava texto vazio
+
+- **Problema:** o mutator convertia `null` em `""`.
+- **Local:** `app/Models/Lead.php`
+- **Impacto:** "sem telefone" aparecia de duas formas; aviso de função obsoleta no PHP 8.1+.
+- **Risco:** baixo.
+- **Recomendação:** manter `null`.
+- **Justificativa:** consultas e relatórios ficam coerentes.
+- **Alteração implementada:** sim.
+- **Testes:** telefone ausente continua nulo.
+- **Observações:** registros já gravados com `""` não foram alterados.
+
+### 17. Pacote de CORS abandonado e rota de exemplo
+
+- **Problema:** `fruitcake/laravel-cors` sem manutenção e rota `/api/user` do esqueleto, sem uso.
+- **Local:** `app/Http/Kernel.php`, `routes/api.php`
+- **Impacto:** dependência e superfície desnecessárias.
+- **Risco:** baixo.
+- **Recomendação:** usar o middleware do próprio Laravel e remover a rota.
+- **Justificativa:** mesma configuração, menos código de terceiros.
+- **Alteração implementada:** sim.
+- **Testes:** suíte completa; cabeçalho `Access-Control-Allow-Origin` conferido.
+- **Observações:** o CORS continua liberado para qualquer origem. Restringir depende de saber o endereço do dashboard. Se alguém usava `/api/user`, ela deixa de existir.
+
+### 18. Dependências com alertas e Laravel 9 sem suporte
+
+- **Problema:** 51 alertas em 8 pacotes; o Laravel 9 não recebe mais correções.
+- **Local:** `composer.json`, `composer.lock`
+- **Impacto:** vulnerabilidades conhecidas sem correção.
+- **Risco:** alto.
+- **Recomendação:** em duas etapas. (1) `composer update "symfony/*"` com PHP 8.1: medido numa cópia, os alertas caem de **51 para 29**, todos do `laravel/framework`. (2) Atualizar o Laravel para uma versão com suporte, um salto por vez, apoiado nos testes.
+- **Justificativa:** não apliquei a etapa 1 porque ela passa a exigir PHP 8.1 ou mais, e não sei a versão de produção.
+- **Alteração implementada:** não.
+- **Testes:** não se aplica. A etapa 1 foi medida, não testada com a suíte.
+- **Observações:** o `nunomaduro/larastan` foi renomeado para `larastan/larastan`.
+
+### 19. Leitura dos leads sem autenticação (mantido)
+
+- **Problema:** os `GET` expõem nome, e-mail e telefone a quem alcançar a API.
+- **Local:** `routes/api.php`
+- **Impacto:** exposição de dados pessoais (LGPD).
+- **Risco:** alto, se a API for acessível fora da rede interna.
+- **Recomendação:** exigir autenticação também na leitura, ou garantir o isolamento por rede.
+- **Justificativa:** mantive porque o README define leitura sem chave e há clientes dependendo disso.
+- **Alteração implementada:** não.
+- **Testes:** não se aplica.
+- **Observações:** é a primeira pergunta que eu levaria ao time.
+
+### 20. Outros pontos observados (não alterados)
+
+- A chave de escrita é única; não há como revogar um cliente só nem saber quem alterou o quê.
+- Não há histórico de mudanças de status, útil para analisar o funil.
+- O funil não impede saltos (de `NEW` direto para `WON`). Eu manteria até o time definir a regra.
+- Na edição, `phone` e `company` não têm o limite de tamanho da criação.
+- O limite de 60 requisições por minuto é por IP; atrás de um proxy sem `TrustProxies` configurado, todos os clientes dividiriam o mesmo limite.
+- O `.env.example` vem com `APP_DEBUG=true`; em produção precisa ser `false`.
+
+## O que eu faria com mais tempo
+
+1. Validar a sincronização contra o CRM real (volume, lentidão, dados incompletos, limite de requisições).
+2. Alerta quando o sync falhar ou ficar tempo demais sem importar.
+3. Atualizar PHP e Laravel (ponto 18).
+4. Autenticação por cliente, com registro de quem alterou cada lead.
+5. Histórico de status e indicadores do funil.
+6. Anonimização para pedidos de exclusão (LGPD).
+7. Tornar a paginação obrigatória, ou criar uma `/api/v2` com erros padronizados.
+8. Índice único de e-mail, depois de tratar duplicatas existentes.
+
+## Dúvidas para o time
+
+1. A API fica acessível fora da rede interna? A leitura sem chave é intencional?
+2. Qual a versão do PHP em produção?
+3. Quem consome a API, e algum cliente rejeita campos novos ou depende de `/api/user`?
+4. Quando o CRM muda nome, e-mail ou telefone, ele deve sobrescrever o que o comercial corrigiu? Hoje sobrescreve.
+5. Lead apagado no CRM deve ser removido aqui? A API documentada não informa exclusões.
+6. Um lead cadastrado pela API e depois recebido do CRM deve ser unificado por e-mail?
+7. O mesmo e-mail pode ter mais de um lead (interesses diferentes)?
+8. Há prazo de retenção para os dados dos leads?
+
+## Sobre o uso de IA
+
+Usei o Claude Code como apoio na análise, na escrita do código e da documentação; os commits registram a coautoria. As prioridades e o escopo foram decididos por mim, e cada correção tem um teste que falhava antes dela.
