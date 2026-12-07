@@ -522,14 +522,31 @@ Os números são de uma máquina de desenvolvimento: servem para comparar mudan�
 
 ## Dúvidas para o time
 
-1. A API fica acessível fora da rede interna? A leitura sem chave é intencional?
-2. Como a aplicação é publicada em produção, e com qual versão do PHP? (é o que falta para o ponto 18)
-3. Quem consome a API, e algum cliente rejeita campos novos ou depende de `/api/user`?
-4. Quando o CRM muda nome, e-mail ou telefone, ele deve sobrescrever o que o comercial corrigiu? Hoje sobrescreve.
-5. Lead apagado no CRM deve ser removido aqui? A API documentada não informa exclusões.
-6. Um lead cadastrado pela API e depois recebido do CRM deve ser unificado por e-mail?
-7. O mesmo e-mail pode ter mais de um lead (interesses diferentes)?
-8. Há prazo de retenção para os dados dos leads?
+Cada pergunta traz o contexto e o que muda conforme a resposta.
+
+1. **A API fica acessível fora da rede interna? A leitura sem chave é intencional?**
+   Hoje qualquer pessoa que alcance a API lê nome, e-mail e telefone de todos os leads (ponto 19). Se a API for só interna, o risco é menor; se for exposta, a leitura precisa de autenticação.
+
+2. **Como a aplicação é publicada em produção, e com qual versão do PHP?**
+   O projeto veio sem essa informação. Atualizar as bibliotecas com alertas de segurança exige PHP 8.2 (ponto 18); com a resposta, dá para atualizar sem risco de quebrar a instalação.
+
+3. **Quem consome a API hoje, e algum desses sistemas seria afetado pelas mudanças?**
+   O README cita um dashboard e automações. Mantive o formato das respostas, mas algumas mudanças podem ser notadas (seção "Mudanças que os clientes da API podem notar"): campos novos nas respostas, que um cliente muito rígido poderia recusar; a rota `/api/user`, removida por parecer sem uso; e dados fora do formato, que agora recebem erro 422. Saber quem consome permite avisar antes de publicar.
+
+4. **Quando o CRM muda nome, e-mail ou telefone de um lead, a mudança deve substituir a correção feita aqui?**
+   Os leads vêm do CRM, mas o time comercial também pode corrigir nome, e-mail e telefone por esta API. A cada hora, a sincronização copia de novo esses campos do CRM e **substitui a correção local** pelo valor que está lá. Só status e observações são preservados, como o README define. Se o CRM for a fonte oficial desses dados, está certo; se a correção do comercial deve prevalecer, a sincronização precisa deixar de sobrescrevê-los.
+
+5. **Lead apagado no CRM deve ser removido aqui?**
+   A API do CRM só lista os leads existentes; não avisa quais foram apagados. Hoje, um lead apagado lá continua aqui para sempre.
+
+6. **Um lead cadastrado por esta API e depois recebido do CRM deve virar um só?**
+   Hoje são dois registros com o mesmo e-mail: o sistema não tem como saber que são a mesma pessoa sem uma regra combinada.
+
+7. **O mesmo e-mail pode ter mais de um lead (por exemplo, interesses diferentes)?**
+   Pelo cadastro da API, o e-mail não se repete. Os leads do CRM, porém, aceitam repetição, para nenhum ser perdido. A resposta define se a regra vale para todos.
+
+8. **Há prazo de retenção para os dados dos leads?**
+   Leads removidos continuam no banco (ponto 7). Pela LGPD, dados pessoais não devem ser guardados além do necessário; com um prazo definido, dá para anonimizar automaticamente.
 
 ## Sobre o uso de IA
 
