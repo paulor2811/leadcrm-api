@@ -13,7 +13,11 @@ class LeadController extends Controller
 {
     public function index(Request $request)
     {
-        $request->validate(['search' => 'nullable|string|max:255']);
+        $request->validate([
+            'search' => 'nullable|string|max:255',
+            'page' => 'sometimes|integer|min:1',
+            'per_page' => 'sometimes|integer|between:1,100',
+        ]);
 
         $query = Lead::query();
 
@@ -36,18 +40,42 @@ class LeadController extends Controller
             });
         }
 
-        $leads = $query->orderBy('created_at', 'desc')->get();
+        // O id desempata datas iguais, para um lead não repetir nem sumir entre páginas
+        $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
 
-        $summary = [];
-        foreach (Lead::STATUSES as $status) {
-            $summary[$status] = Lead::where('status', $status)->count();
+        // Paginação opcional: sem os parâmetros, os clientes atuais recebem o mesmo de antes
+        if (! $request->hasAny(['page', 'per_page'])) {
+            $leads = $query->get();
+
+            return response()->json([
+                'data' => $leads,
+                'total' => $leads->count(),
+                'summary' => $this->summary(),
+            ]);
         }
 
+        $page = $query->paginate($request->integer('per_page', 50));
+
         return response()->json([
-            'data' => $leads,
-            'total' => $leads->count(),
-            'summary' => $summary,
+            'data' => $page->items(),
+            'total' => $page->total(),
+            'summary' => $this->summary(),
+            'meta' => [
+                'current_page' => $page->currentPage(),
+                'per_page' => $page->perPage(),
+                'last_page' => $page->lastPage(),
+                'total' => $page->total(),
+            ],
         ]);
+    }
+
+    private function summary(): array
+    {
+        $counts = Lead::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return collect(Lead::STATUSES)
+            ->mapWithKeys(fn ($status) => [$status => (int) ($counts[$status] ?? 0)])
+            ->all();
     }
 
     public function show($id)
