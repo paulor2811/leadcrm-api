@@ -2,42 +2,34 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ListLeadsRequest;
 use App\Http\Requests\StoreLeadRequest;
+use App\Http\Requests\UpdateLeadRequest;
 use App\Http\Resources\LeadResource;
 use App\Models\Lead;
-use App\Services\CrmApiClient;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeadController extends Controller
 {
-    public function index(Request $request)
-    {
-        $request->validate([
-            'search' => 'nullable|string|max:255',
-            'page' => 'sometimes|integer|min:1',
-            'per_page' => 'sometimes|integer|between:1,100',
-        ]);
+    private const STREAM_ABOVE = 1000;
 
+    public function index(ListLeadsRequest $request)
+    {
         $query = Lead::query();
 
-        if ($request->has('status')) {
+        if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        if ($request->has('source')) {
+        if ($request->filled('source')) {
             $query->where('source', $request->source);
         }
 
-        if ($request->has('search')) {
-            $term = '%'.$request->search.'%';
-
-            // Agrupado para o OR não anular os filtros de status e origem
-            $query->where(function ($query) use ($term) {
-                $query->where('name', 'like', $term)
-                    ->orWhere('email', 'like', $term)
-                    ->orWhere('company', 'like', $term);
-            });
+        if ($request->filled('search')) {
+            $query->search($request->search);
         }
 
         // O id desempata datas iguais, para um lead não repetir nem sumir entre páginas
@@ -45,7 +37,12 @@ class LeadController extends Controller
 
         // Paginação opcional: sem os parâmetros, os clientes atuais recebem o mesmo de antes
         if (! $request->hasAny(['page', 'per_page'])) {
-            $leads = $query->get();
+            // Busca um a mais que o limite para saber se a lista é grande, sem consulta extra
+            $leads = (clone $query)->limit(self::STREAM_ABOVE + 1)->get();
+
+            if ($leads->count() > self::STREAM_ABOVE) {
+                return $this->stream($query);
+            }
 
             return response()->json([
                 'data' => $leads,
@@ -67,6 +64,21 @@ class LeadController extends Controller
                 'total' => $page->total(),
             ],
         ]);
+    }
+
+    // Mesma resposta, escrita lead a lead: a memória não cresce com o tamanho da base
+    private function stream(Builder $query): StreamedResponse
+    {
+        return response()->stream(function () use ($query) {
+            $total = 0;
+            echo '{"data":[';
+
+            foreach ($query->cursor() as $lead) {
+                echo($total++ ? ',' : '').$lead->toJson();
+            }
+
+            echo '],"total":'.$total.',"summary":'.json_encode($this->summary()).'}';
+        }, 200, ['Content-Type' => 'application/json']);
     }
 
     private function summary(): array
@@ -95,45 +107,42 @@ class LeadController extends Controller
         $data['status'] ??= 'NEW';
 
         $lead = Lead::create($data);
+        Log::info('Lead criado', ['lead_id' => $lead->id]);
 
         return response()->json($lead, 201);
     }
 
-    public function update(Request $request, CrmApiClient $crm, $id)
+    public function update(UpdateLeadRequest $request)
     {
-        $lead = Lead::find($id);
+        $lead = $request->lead();
+        $data = $request->validated();
 
-        if (! $lead) {
-            return response()->json(['error' => 'Lead not found'], 404);
-        }
+        // São duas gravações: se a segunda falhar, o status também volta atrás
+        return DB::transaction(function () use ($lead, $data) {
+            // Lead ganho ou perdido não muda de status; os outros dados continuam editáveis.
+            // A condição vai no próprio UPDATE: outra requisição pode fechar o lead depois da leitura.
+            if (isset($data['status']) && $data['status'] !== $lead->status
+                && ! Lead::whereKey($lead->id)->whereNotIn('status', Lead::CLOSED_STATUSES)->update(['status' => $data['status']])) {
+                return response()->json(['message' => 'Não é possível alterar o status de um lead finalizado'], 400);
+            }
 
-        // A origem atual segue válida mesmo que tenha saído do cadastro do CRM
-        $sources = $request->has('source') ? array_merge($crm->getSources(), [$lead->source]) : [];
+            $lead->update($data);
+            Log::info('Lead alterado', ['lead_id' => $lead->id, 'fields' => array_keys($data)]);
 
-        $data = $request->validate([
-            'name' => 'sometimes|required|string|max:255',
-            'email' => ['sometimes', 'required', 'email', Rule::unique('leads', 'email')->ignore($lead->id)->withoutTrashed()],
-            'phone' => 'nullable|string',
-            'company' => 'nullable|string',
-            'source' => ['sometimes', 'string', Rule::in($sources)],
-            'status' => 'sometimes|string|in:'.implode(',', Lead::STATUSES),
-            'notes' => 'nullable|string',
-        ]);
-
-        // Leads ganhos ou perdidos não mudam mais de status; os outros dados continuam editáveis
-        if ($lead->isClosed() && isset($data['status']) && $data['status'] !== $lead->status) {
-            return response()->json(['message' => 'Não é possível alterar o status de um lead finalizado'], 400);
-        }
-
-        $lead->update($data);
-
-        return response()->json($lead);
+            return response()->json($lead);
+        });
     }
 
     public function destroy($id)
     {
-        $lead = Lead::findOrFail($id);
+        $lead = Lead::find($id);
+
+        if (! $lead) {
+            return response()->json(['message' => 'Lead não encontrado'], 404);
+        }
+
         $lead->delete();
+        Log::info('Lead removido', ['lead_id' => $lead->id]);
 
         return response()->json(['message' => 'Lead removido com sucesso']);
     }

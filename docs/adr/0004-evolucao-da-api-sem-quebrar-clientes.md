@@ -21,3 +21,7 @@ Um dashboard e automações já consomem `/api/leads`. A listagem devolve tudo d
 
 - A listagem sem parâmetros continua sem limite. Próximo passo: avisar os clientes, dar prazo e tornar a paginação obrigatória (ou criar `/api/v2`).
 - Uma origem nova no CRM pode levar até 1 hora para ser aceita.
+
+## Exceções aceitas
+
+Segurança e integridade prevaleceram sobre aceitar tudo o que era aceito antes: dados inválidos, corpo malformado e rotas sem uso passaram a ser recusados. A lista do que um cliente pode notar está no [relatório](../../RELATORIO.md).

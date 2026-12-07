@@ -4,6 +4,7 @@ namespace App\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+use Illuminate\Support\Facades\Log;
 
 class Kernel extends ConsoleKernel
 {
@@ -15,7 +16,8 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
     {
         // A trava expira em 30 min para um processo morto não bloquear o sync o dia todo
-        $schedule->command('leads:sync')->hourly()->withoutOverlapping(30);
+        $schedule->command('leads:sync')->hourly()->withoutOverlapping(30)
+            ->onFailure(fn () => Log::error('A sincronização agendada terminou com falha'));
     }
 
     /**

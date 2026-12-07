@@ -28,9 +28,27 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 - Criar lead não depende de o CRM estar no ar.
 - Paginação opcional, sem mudar a resposta atual.
 
+### 4. Endurecimento
+- Marcação, fórmulas, caracteres invisíveis e JSON inválido são recusados.
+- Nada do CRM é gravado sem tratamento.
+- Toda resposta da API é JSON, com cabeçalhos de segurança.
+- Requisições simultâneas não duplicam e-mail nem reabrem lead finalizado.
+- Uma edição que falha não fica gravada pela metade.
+
+### 5. Desempenho
+- Nenhuma rota faz consultas proporcionais ao número de leads.
+- O sync busca os leads existentes por lote.
+- A listagem completa não estoura a memória com a base grande.
+
+### 6. Resiliência
+- Falha do CRM não derruba a API nem impede as demais páginas.
+- Cada requisição e cada sync podem ser seguidos pelo log, sem dados pessoais.
+- Nenhum erro 5xx no teste de carga.
+
 ## Fora do escopo
 
-- Atualizar o Laravel.
+- Atualizar o Laravel e o Symfony ([ADR 0007](../adr/0007-dependencias-vulneraveis.md)).
+- Usuários e permissões (o README define uma chave para as escritas).
 - Exigir chave nos `GET` (o README define o contrário).
 - Interface de usuário.
 
@@ -49,4 +67,4 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 
 ## Resultado
 
-Os critérios das três frentes foram atendidos e estão cobertos por testes: 46 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
+Os critérios das seis frentes foram atendidos e estão cobertos por testes: 99 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).

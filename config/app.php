@@ -137,6 +137,9 @@ return [
 
     'api_key' => env('APP_API_KEY'),
 
+    // Requisições por minuto, por IP
+    'api_rate_limit' => (int) (env('API_RATE_LIMIT') ?: 60),
+
     /*
     |--------------------------------------------------------------------------
     | Autoloaded Service Providers
