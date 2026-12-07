@@ -46,3 +46,7 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 | `?status=NEW&search=Silva` | devolve leads de outros status |
 | `GET /api/leads` | expõe `raw_payload` |
 | Editar só `notes` de lead `WON` | recusado com 400 |
+
+## Resultado
+
+Os critérios das três frentes foram atendidos e estão cobertos por testes: 46 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).

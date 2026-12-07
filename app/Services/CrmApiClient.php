@@ -27,7 +27,7 @@ class CrmApiClient
                 // Só vale tentar de novo em falha temporária; token errado (4xx) não se resolve sozinho
                 ->retry(3, 500, fn ($e) => $e instanceof ConnectionException
                     || ($e instanceof RequestException && $e->response->serverError()))
-                ->get(config('services.crm_api.url') . '/leads', [
+                ->get(config('services.crm_api.url').'/leads', [
                     'page' => $page,
                     'per_page' => 100,
                 ])

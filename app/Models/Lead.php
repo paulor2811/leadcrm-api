@@ -35,6 +35,8 @@ class Lead extends Model
 
     public function setPhoneAttribute($value)
     {
-        $this->attributes['phone'] = preg_replace('/[^0-9]/', '', $value);
+        $digits = preg_replace('/[^0-9]/', '', (string) $value);
+
+        $this->attributes['phone'] = $digits === '' ? null : $digits;
     }
 }

@@ -82,7 +82,7 @@ class LeadController extends Controller
     {
         $lead = Lead::find($id);
 
-        if (!$lead) {
+        if (! $lead) {
             return response()->json(['message' => 'Lead não encontrado'], 404);
         }
 
@@ -103,7 +103,7 @@ class LeadController extends Controller
     {
         $lead = Lead::find($id);
 
-        if (!$lead) {
+        if (! $lead) {
             return response()->json(['error' => 'Lead not found'], 404);
         }
 
@@ -116,7 +116,7 @@ class LeadController extends Controller
             'phone' => 'nullable|string',
             'company' => 'nullable|string',
             'source' => ['sometimes', 'string', Rule::in($sources)],
-            'status' => 'sometimes|string|in:' . implode(',', Lead::STATUSES),
+            'status' => 'sometimes|string|in:'.implode(',', Lead::STATUSES),
             'notes' => 'nullable|string',
         ]);
 

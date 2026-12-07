@@ -26,6 +26,14 @@ class LeadTest extends TestCase
         $this->assertEquals('11987654321', $lead->phone);
     }
 
+    public function test_missing_phone_stays_null()
+    {
+        $lead = new Lead();
+        $lead->phone = null;
+
+        $this->assertNull($lead->phone);
+    }
+
     public function test_won_lead_is_closed()
     {
         $lead = new Lead(['status' => 'WON']);

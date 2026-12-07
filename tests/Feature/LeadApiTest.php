@@ -78,7 +78,7 @@ class LeadApiTest extends TestCase
     {
         $lead = Lead::factory()->create();
 
-        $response = $this->getJson('/api/leads/' . $lead->id);
+        $response = $this->getJson('/api/leads/'.$lead->id);
 
         $response->assertStatus(200);
         $response->assertJsonFragment(['email' => $lead->email]);
@@ -140,7 +140,7 @@ class LeadApiTest extends TestCase
     {
         $lead = Lead::factory()->create(['status' => 'NEW']);
 
-        $response = $this->putJson('/api/leads/' . $lead->id, [
+        $response = $this->putJson('/api/leads/'.$lead->id, [
             'status' => 'CONTACTED',
             'notes' => 'Primeiro contato realizado por telefone.',
         ]);
@@ -156,7 +156,7 @@ class LeadApiTest extends TestCase
     {
         $lead = Lead::factory()->create();
 
-        $response = $this->deleteJson('/api/leads/' . $lead->id);
+        $response = $this->deleteJson('/api/leads/'.$lead->id);
 
         $response->assertStatus(200);
     }
