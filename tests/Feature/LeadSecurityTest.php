@@ -74,6 +74,17 @@ class LeadSecurityTest extends TestCase
         }
     }
 
+    public function test_raw_crm_payload_is_never_exposed()
+    {
+        $this->withHeader('X-Api-Key', 'test-key');
+        $lead = Lead::factory()->create();
+        $lead->forceFill(['raw_payload' => '{"segredo":1}'])->save();
+
+        $this->getJson('/api/leads')->assertOk()->assertJsonMissingPath('data.0.raw_payload');
+        $this->getJson("/api/leads/{$lead->id}")->assertOk()->assertJsonMissingPath('data.raw_payload');
+        $this->putJson("/api/leads/{$lead->id}", ['notes' => 'ok'])->assertOk()->assertJsonMissingPath('raw_payload');
+    }
+
     public function test_writes_are_refused_with_wrong_api_key()
     {
         $lead = Lead::factory()->create();
