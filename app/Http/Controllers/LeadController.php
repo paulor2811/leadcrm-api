@@ -7,10 +7,14 @@ use App\Http\Requests\StoreLeadRequest;
 use App\Http\Requests\UpdateLeadRequest;
 use App\Http\Resources\LeadResource;
 use App\Models\Lead;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeadController extends Controller
 {
+    private const STREAM_ABOVE = 1000;
+
     public function index(ListLeadsRequest $request)
     {
         $query = Lead::query();
@@ -32,7 +36,12 @@ class LeadController extends Controller
 
         // Paginação opcional: sem os parâmetros, os clientes atuais recebem o mesmo de antes
         if (! $request->hasAny(['page', 'per_page'])) {
-            $leads = $query->get();
+            // Busca um a mais que o limite para saber se a lista é grande, sem consulta extra
+            $leads = (clone $query)->limit(self::STREAM_ABOVE + 1)->get();
+
+            if ($leads->count() > self::STREAM_ABOVE) {
+                return $this->stream($query);
+            }
 
             return response()->json([
                 'data' => $leads,
@@ -54,6 +63,21 @@ class LeadController extends Controller
                 'total' => $page->total(),
             ],
         ]);
+    }
+
+    // Mesma resposta, escrita lead a lead: a memória não cresce com o tamanho da base
+    private function stream(Builder $query): StreamedResponse
+    {
+        return response()->stream(function () use ($query) {
+            $total = 0;
+            echo '{"data":[';
+
+            foreach ($query->cursor() as $lead) {
+                echo($total++ ? ',' : '').$lead->toJson();
+            }
+
+            echo '],"total":'.$total.',"summary":'.json_encode($this->summary()).'}';
+        }, 200, ['Content-Type' => 'application/json']);
     }
 
     private function summary(): array

@@ -6,12 +6,17 @@ use App\Models\Lead;
 use App\Services\CrmApiClient;
 use App\Services\CrmLeadSanitizer;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\LazyCollection;
 use Throwable;
 
 class SyncLeads extends Command
 {
+    private const BATCH = 100;
+
     protected $signature = 'leads:sync';
 
     protected $description = 'Importa e atualiza os leads a partir da API do CRM';
@@ -22,19 +27,29 @@ class SyncLeads extends Command
         $failed = 0;
 
         try {
-            foreach ($client->getLeads() as $item) {
-                try {
-                    $this->import($sanitizer->sanitize($item), json_encode($item));
-                    $imported++;
-                } catch (Throwable $e) {
-                    // Um lead com problema não pode travar os demais.
-                    // O log leva só o id: a mensagem do banco traria dados pessoais.
-                    Log::warning('Lead do CRM não importado', [
-                        'external_id' => is_array($item) && is_int($item['id'] ?? null) ? $item['id'] : null,
-                        'exception' => get_class($e),
-                    ]);
-                    $failed++;
-                }
+            // Em lotes: uma busca por lote em vez de uma por lead
+            foreach (LazyCollection::make(fn () => yield from $client->getLeads())->chunk(self::BATCH) as $items) {
+                $existing = Lead::withTrashed()
+                    ->whereIn('external_id', $items->pluck('id')->filter(fn ($id) => is_int($id))->all())
+                    ->get()
+                    ->keyBy('external_id');
+
+                // A transação só agrupa as gravações do lote; um lead com erro não desfaz os outros
+                DB::transaction(function () use ($items, $existing, $sanitizer, &$imported, &$failed) {
+                    foreach ($items as $item) {
+                        try {
+                            $this->import($sanitizer->sanitize($item), json_encode($item), $existing);
+                            $imported++;
+                        } catch (Throwable $e) {
+                            // O log leva só o id: a mensagem do banco traria dados pessoais
+                            Log::warning('Lead do CRM não importado', [
+                                'external_id' => is_array($item) && is_int($item['id'] ?? null) ? $item['id'] : null,
+                                'exception' => get_class($e),
+                            ]);
+                            $failed++;
+                        }
+                    }
+                });
             }
         } catch (Throwable $e) {
             // O que já foi importado fica; a próxima execução completa o restante
@@ -49,9 +64,12 @@ class SyncLeads extends Command
         return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
     }
 
-    private function import(array $data, string $payload): void
+    /**
+     * @param  Collection<int|string, Lead>  $existing  leads já gravados, indexados por external_id
+     */
+    private function import(array $data, string $payload, Collection $existing): void
     {
-        $lead = Lead::withTrashed()->where('external_id', $data['external_id'])->first() ?? new Lead();
+        $lead = $existing->get($data['external_id']) ?? new Lead();
 
         if ($lead->trashed()) {
             return;
@@ -80,5 +98,8 @@ class SyncLeads extends Command
 
         $lead->synced_at = now();
         $lead->save();
+
+        // O CRM pode repetir o mesmo id dentro do lote
+        $existing->put($data['external_id'], $lead);
     }
 }
