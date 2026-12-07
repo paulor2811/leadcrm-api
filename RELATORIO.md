@@ -4,13 +4,15 @@
 
 A prioridade foi: **segurança**, depois **não perder leads**, depois **regras de negócio**. Tudo sem quebrar quem já consome a API e sem contrariar o README.
 
-| Verificação | Código recebido | Depois |
-|---|---|---|
-| Testes | 20 | 99 |
-| `composer analyse` | 14 erros | 0 |
-| `composer lint` | 10 arquivos | 0 |
-| Leads importados (230 no CRM simulado) | 100 | 230 |
-| `composer audit` | 51 alertas | 51 alertas: decidi não atualizar (ponto 18) |
+**Antes e depois**, medido com as ferramentas que o próprio projeto já trazia:
+
+| O que foi medido | Antes | Depois | O que isso significa |
+|---|---|---|---|
+| Leads importados do CRM (simulado, com 230 leads) | 100 | 230 | Antes, todo lead além do centésimo se perdia sem aviso (ponto 5). |
+| Testes automatizados (`composer test`) | 20 | 99 | Cada correção tem um teste que prova o comportamento e impede que o problema volte. |
+| Erros na análise estática (`composer analyse`) | 14 | 0 | A ferramenta que lê o código procurando erros de tipo e chamadas inválidas não acusa mais nada. |
+| Arquivos fora do padrão de formatação (`composer lint`) | 10 | 0 | Todo o código segue o padrão de estilo do Laravel. |
+| Alertas de segurança nas bibliotecas (`composer audit`) | 51 | 51 | Não atualizei por não saber como a aplicação é publicada; o risco e o caminho estão no ponto 18. |
 
 **Os pontos mais graves**, todos corrigidos:
 
