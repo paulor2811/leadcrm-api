@@ -35,9 +35,11 @@ class SyncLeads extends Command
         $this->info('Leads recebidos: ' . count($leads));
 
         foreach ($leads as $item) {
-            $lead = Lead::firstOrNew(['external_id' => $item['id']]);
+            $lead = Lead::where('external_id', $item['id'])->first() ?? new Lead();
 
-            $lead->fill([
+            // forceFill porque o sync é a única origem confiável das colunas de controle
+            $lead->forceFill([
+                'external_id' => $item['id'],
                 'name' => $item['name'],
                 'email' => $item['email'],
                 'phone' => $item['phone'],
