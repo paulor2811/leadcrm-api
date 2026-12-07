@@ -1,0 +1,48 @@
+# PRD 0001: Revisão técnica do LeadCRM
+
+## Problema
+
+O time comercial depende da API para não perder leads. Hoje ela importa parte da base, falha em silêncio, devolve resultados errados na busca e tem brechas na escrita.
+
+## Objetivo
+
+Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (dashboard e automações) e sem contrariar o README.
+
+## Escopo e critérios de aceite
+
+### 1. Segurança (obrigatório)
+- Sem `APP_API_KEY` configurada, nenhuma escrita é aceita.
+- Só os campos do lead podem ser gravados pela API.
+- `status` fora do funil é recusado.
+- Nenhuma resposta expõe `raw_payload`.
+
+### 2. Sincronização (obrigatório)
+- Todas as páginas do CRM são importadas.
+- Falha do CRM gera log e código de saída de erro.
+- Rodar o sync duas vezes não duplica leads.
+- Lead removido não volta.
+
+### 3. Regras e API (se couber no prazo)
+- Busca respeita os demais filtros.
+- Lead `WON`/`LOST` pode ter dados editados, mas não o status.
+- Criar lead não depende de o CRM estar no ar.
+- Paginação opcional, sem mudar a resposta atual.
+
+## Fora do escopo
+
+- Atualizar o Laravel.
+- Exigir chave nos `GET` (o README define o contrário).
+- Interface de usuário.
+
+## Linha de base (código original, 07/12/2026)
+
+| Verificação | Resultado |
+|---|---|
+| `composer test` | 20 testes passando |
+| `composer analyse` | 14 erros |
+| `composer lint` | 10 arquivos fora do padrão |
+| `composer audit` | 51 alertas em 8 pacotes; 2 pacotes abandonados |
+| `leads:sync` (230 leads no CRM simulado) | importa só 100 |
+| `?status=NEW&search=Silva` | devolve leads de outros status |
+| `GET /api/leads` | expõe `raw_payload` |
+| Editar só `notes` de lead `WON` | recusado com 400 |
