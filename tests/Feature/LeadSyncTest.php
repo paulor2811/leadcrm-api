@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Lead;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -94,6 +95,15 @@ class LeadSyncTest extends TestCase
         $this->postJson('/api/leads', [
             'name' => 'Ana', 'email' => 'ana@example.com', 'source' => 'WEBSITE',
         ], ['X-Api-Key' => 'test-key'])->assertCreated();
+    }
+
+    public function test_database_refuses_two_leads_with_the_same_crm_id()
+    {
+        Lead::factory()->create()->forceFill(['external_id' => 1])->save();
+
+        $this->expectException(QueryException::class);
+
+        Lead::factory()->create()->forceFill(['external_id' => 1])->save();
     }
 
     public function test_imports_every_page()
