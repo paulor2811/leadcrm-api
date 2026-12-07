@@ -99,3 +99,89 @@
 - **Alteração implementada:** sim, em migrations novas.
 - **Testes:** o banco recusa `external_id` repetido; migrations executadas, revertidas e reaplicadas.
 - **Observações:** em produção, conferir duplicatas antes do deploy. O agendamento depende do cron com `schedule:run`. Um lead criado pela API e depois recebido do CRM com o mesmo e-mail vira dois registros.
+
+## Regras de negócio e API
+
+### 9. A busca anulava os filtros
+
+- **Problema:** `orWhere` sem agrupamento.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** `?status=QUALIFIED&search=silva` trazia leads de qualquer status.
+- **Risco:** alto (o vendedor decide sobre dados errados).
+- **Recomendação:** agrupar a busca.
+- **Justificativa:** o README diz que os filtros podem ser combinados.
+- **Alteração implementada:** sim. `search` enviado como lista agora dá 422 em vez de erro 500.
+- **Testes:** combinação dos três filtros; busca inválida.
+- **Observações:** `LIKE '%termo%'` não usa índice; com base grande, avaliar busca full-text.
+
+### 10. Lead finalizado não aceitava edição
+
+- **Problema:** sem `status` no pedido, a comparação `null != 'WON'` bloqueava tudo.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** não era possível anotar nada em lead ganho ou perdido.
+- **Risco:** médio.
+- **Recomendação:** bloquear apenas a mudança de status.
+- **Justificativa:** é o que a regra pretende.
+- **Alteração implementada:** sim.
+- **Testes:** edita observação, reenvia o mesmo status, recusa status diferente.
+- **Observações:** o código de erro 400 foi mantido (422 seria o usual).
+
+### 11. Reenviar o próprio e-mail dava erro
+
+- **Problema:** a regra `unique` não ignorava o próprio lead.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** clientes que enviam o lead completo recebiam 422.
+- **Risco:** médio.
+- **Recomendação:** `ignore($lead->id)`.
+- **Justificativa:** correção direta.
+- **Alteração implementada:** sim.
+- **Testes:** próprio e-mail aceito, e-mail de outro recusado.
+- **Observações:** a unicidade continua só na validação, sem índice no banco, porque a base atual pode ter e-mails repetidos.
+
+### 12. Criar lead dependia do CRM
+
+- **Problema:** cada criação consultava `/sources`; com o CRM fora, tudo era recusado. A edição aceitava qualquer origem.
+- **Local:** `app/Services/CrmApiClient.php`, `app/Http/Requests/StoreLeadRequest.php`
+- **Impacto:** a indisponibilidade de outro sistema parava o cadastro.
+- **Risco:** alto.
+- **Recomendação:** cache com reserva e validar a origem também na edição.
+- **Justificativa:** origens mudam pouco.
+- **Alteração implementada:** sim.
+- **Testes:** CRM fora, cache, última lista conhecida, origem atual preservada.
+- **Observações:** origem nova leva até 1 hora para valer.
+
+### 13. Listagem sem paginação
+
+- **Problema:** todos os leads numa única resposta.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** memória e tempo crescem com a base; proxies podem recusar a resposta.
+- **Risco:** médio, crescente.
+- **Recomendação:** paginar.
+- **Justificativa:** feito de forma opcional para não quebrar o dashboard e as automações.
+- **Alteração implementada:** sim (`page`, `per_page` até 100).
+- **Testes:** resposta antiga inalterada, `total` geral preservado, limites.
+- **Observações:** enquanto for opcional, o problema continua para quem não paginar.
+
+### 14. Resumo com seis consultas
+
+- **Problema:** um `COUNT` por status a cada listagem.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** consultas desnecessárias.
+- **Risco:** baixo.
+- **Recomendação:** uma consulta com `GROUP BY`.
+- **Justificativa:** mesmo resultado, menos trabalho.
+- **Alteração implementada:** sim.
+- **Testes:** contagem correta com uma consulta.
+- **Observações:** nenhuma.
+
+### 15. Respostas de erro sem padrão (mantido)
+
+- **Problema:** mistura de `message` e `error`, português e inglês, 400 para regra de negócio.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** cada cliente precisa tratar formatos diferentes.
+- **Risco:** baixo.
+- **Recomendação:** padronizar numa próxima versão da API.
+- **Justificativa:** eu manteria por ora: mudar quebra quem já trata o formato atual.
+- **Alteração implementada:** não.
+- **Testes:** não se aplica.
+- **Observações:** combinar com os times que consomem a API.
