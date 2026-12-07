@@ -26,6 +26,6 @@ jobs:
       - run: composer analyse
       - run: composer lint
 
-      # Informativo: os alertas restantes dependem de atualizar o Laravel (ver RELATORIO.md)
+      # Informativo: atualizar as dependências ficou para depois (ponto 18 do RELATORIO.md)
       - run: composer audit
         continue-on-error: true

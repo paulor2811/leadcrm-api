@@ -18,17 +18,20 @@ class HardenApiRequest
             return response()->json(['message' => 'Corpo da requisição grande demais'], 413);
         }
 
-        if ($body !== '' && in_array($request->method(), ['POST', 'PUT', 'PATCH'], true)) {
-            if ($request->isJson()) {
-                $json = json_decode($body);
+        if ($body === '' || ! in_array($request->method(), ['POST', 'PUT'], true)) {
+            return $next($request);
+        }
 
-                // Sem isto, um JSON quebrado era ignorado e a edição respondia 200 sem salvar nada
-                if (! is_object($json) && $json !== []) {
-                    return response()->json(['message' => 'JSON inválido'], 400);
-                }
-            } elseif (! in_array($request->getContentType(), ['form'], true) && ! str_starts_with((string) $request->header('Content-Type'), 'multipart/form-data')) {
-                return response()->json(['message' => 'Content-Type não suportado'], 415);
+        if ($request->isJson()) {
+            $json = json_decode($body);
+
+            // Sem isto, um JSON quebrado era ignorado e a edição respondia 200 sem salvar nada.
+            // [] é aceito: é como um objeto vazio é enviado por muitos clientes.
+            if (! is_object($json) && $json !== []) {
+                return response()->json(['message' => 'JSON inválido'], 400);
             }
+        } elseif ($request->getContentType() !== 'form' && ! str_starts_with((string) $request->header('Content-Type'), 'multipart/form-data')) {
+            return response()->json(['message' => 'Content-Type não suportado'], 415);
         }
 
         return $next($request);
