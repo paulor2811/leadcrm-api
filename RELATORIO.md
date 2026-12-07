@@ -266,10 +266,10 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 ## O que eu faria com mais tempo
 
 1. Validar a sincronização contra o CRM real (volume, lentidão, dados incompletos, limite de requisições).
-2. Alerta quando o sync falhar ou ficar tempo demais sem importar.
+2. Alerta quando o sync falhar ou ficar tempo demais sem importar. Quando o volume justificar, levar o sync para um job em fila (Redis), com reprocessamento do que falhar. Se o CRM puder avisar mudanças por webhook, receber o lead na hora em vez de consultar de hora em hora.
 3. Atualizar PHP e Laravel (ponto 18).
 4. Autenticação por cliente, com registro de quem alterou cada lead.
-5. Histórico de status e indicadores do funil.
+5. Guardar o histórico de status e, a partir dele, medir a conversão do funil por origem.
 6. Anonimização para pedidos de exclusão (LGPD).
 7. Tornar a paginação obrigatória, ou criar uma `/api/v2` com erros padronizados.
 8. Índice único de e-mail, depois de tratar duplicatas existentes.
