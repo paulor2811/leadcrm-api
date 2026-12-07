@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
+use UnexpectedValueException;
 
 class CrmApiClient
 {
@@ -16,16 +19,23 @@ class CrmApiClient
         do {
             $response = Http::withToken(config('services.crm_api.token'))
                 ->acceptJson()
+                ->timeout(10)
+                // Só vale tentar de novo em falha temporária; token errado (4xx) não se resolve sozinho
+                ->retry(3, 500, fn ($e) => $e instanceof ConnectionException
+                    || ($e instanceof RequestException && $e->response->serverError()))
                 ->get(config('services.crm_api.url') . '/leads', [
                     'page' => $page,
                     'per_page' => 100,
-                ]);
+                ])
+                ->throw();
 
-            if ($response->failed()) {
-                return;
+            $leads = $response->json('data');
+
+            if (! is_array($leads)) {
+                throw new UnexpectedValueException('Resposta do CRM sem a lista de leads.');
             }
 
-            foreach ($response->json('data') as $lead) {
+            foreach ($leads as $lead) {
                 yield $lead;
             }
         } while ($page++ < (int) $response->json('meta.last_page', 1));

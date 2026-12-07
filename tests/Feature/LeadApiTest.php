@@ -233,13 +233,13 @@ class LeadApiTest extends TestCase
         $this->assertDatabaseCount('leads', 1);
     }
 
-    public function test_sync_command_does_not_fail_when_crm_is_unavailable()
+    public function test_sync_command_fails_visibly_when_crm_is_unavailable()
     {
         Http::fake([
             '*' => Http::response(['error' => 'internal_error'], 500),
         ]);
 
-        $this->artisan('leads:sync')->assertExitCode(0);
+        $this->artisan('leads:sync')->assertExitCode(1);
 
         $this->assertDatabaseCount('leads', 0);
     }
