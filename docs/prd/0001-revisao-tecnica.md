@@ -33,10 +33,12 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 - Nada do CRM é gravado sem tratamento.
 - Toda resposta da API é JSON, com cabeçalhos de segurança.
 - Requisições simultâneas não duplicam e-mail nem reabrem lead finalizado.
+- Uma edição que falha não fica gravada pela metade.
 
 ## Fora do escopo
 
-- Atualizar o Laravel.
+- Atualizar o Laravel e o Symfony ([ADR 0007](../adr/0007-dependencias-vulneraveis.md)).
+- Usuários e permissões (o README define uma chave para as escritas).
 - Exigir chave nos `GET` (o README define o contrário).
 - Interface de usuário.
 

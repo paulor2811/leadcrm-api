@@ -22,3 +22,7 @@ As escritas dependiam de uma comparação que liberava o acesso sem `APP_API_KEY
 - Um ambiente sem `APP_API_KEY` passa a responder 401 nas escritas.
 - Quem gravava `status` fora do funil passa a receber 422.
 - Coluna nova no model não é gravável pela API até entrar no `$fillable`.
+
+## Limites do controle de acesso
+
+`X-Api-Key` autentica o cliente por um segredo único; não identifica pessoas e não há permissões nem dono do lead. Os `GET` são públicos, como define o README. Se o time precisar saber quem alterou o quê, ou revogar um cliente, o caminho é um token por cliente com Sanctum (já instalado).

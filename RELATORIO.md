@@ -16,6 +16,8 @@ Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr
 
 **Antes de publicar em produção:** rodar as quatro migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
 
+Além dos testes, a API em execução foi atacada manualmente, e o código foi conferido contra as listas da OWASP para [Laravel](https://cheatsheetseries.owasp.org/cheatsheets/Laravel_Cheat_Sheet.html) e [APIs](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
+
 O CRM real não estava acessível: a sincronização foi validada contra um CRM simulado a partir do README ([ADR 0001](docs/adr/0001-crm-simulado.md)).
 
 ## Segurança
@@ -376,12 +378,12 @@ Segunda passada, atacando a API em execução. Detalhes no [ADR 0005](docs/adr/0
 
 1. Validar a sincronização contra o CRM real (volume, lentidão, dados incompletos, limite de requisições).
 2. Alerta quando o sync falhar ou ficar tempo demais sem importar. Quando o volume justificar, levar o sync para um job em fila (Redis), com reprocessamento do que falhar. Se o CRM puder avisar mudanças por webhook, receber o lead na hora em vez de consultar de hora em hora.
-3. Atualizar PHP e Laravel (ponto 18).
+3. Atualizar Symfony, PHP e Laravel ([ADR 0007](docs/adr/0007-dependencias-vulneraveis.md)).
 4. Autenticação por cliente, com registro de quem alterou cada lead.
 5. Guardar o histórico de status e, a partir dele, medir a conversão do funil por origem.
 6. Anonimização para pedidos de exclusão (LGPD).
 7. Tornar a paginação obrigatória, ou criar uma `/api/v2` com erros padronizados.
-8. Índice único de e-mail, depois de tratar duplicatas existentes.
+8. Índice único de e-mail também para os leads do CRM, depois de o time definir se o e-mail pode se repetir.
 
 ## Dúvidas para o time
 
@@ -396,4 +398,4 @@ Segunda passada, atacando a API em execução. Detalhes no [ADR 0005](docs/adr/0
 
 ## Sobre o uso de IA
 
-Usei o Claude Code como apoio na análise, na escrita do código e da documentação; os commits registram a coautoria. As prioridades e o escopo foram decididos por mim, e cada correção tem um teste que falhava antes dela.
+Usei o Claude Code como apoio na análise, na escrita do código e da documentação; os commits registram a coautoria. As prioridades e o escopo foram decididos por mim, e as correções de comportamento têm testes escritos antes delas.
