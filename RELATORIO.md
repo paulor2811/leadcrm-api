@@ -6,7 +6,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 | Verificação | Código recebido | Depois |
 |---|---|---|
-| Testes | 20 | 88 |
+| Testes | 20 | 89 |
 | `composer analyse` | 14 erros | 0 |
 | `composer lint` | 10 arquivos | 0 |
 | Leads importados (230 no CRM simulado) | 100 | 230 |
@@ -238,7 +238,7 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 - **Risco:** alto.
 - **Recomendação:** em duas etapas. (1) `composer update "symfony/*" --with-dependencies` com PHP 8.2: medido numa cópia, os alertas caem de **51 para 29**, todos do `laravel/framework`. (2) Atualizar o Laravel para uma versão com suporte, um salto por vez, apoiado nos testes.
 - **Justificativa:** não apliquei a etapa 1 porque ela passa a exigir PHP 8.2 (o `composer.json` aceita 8.0), e não sei a versão de produção.
-- **Alteração implementada:** não.
+- **Alteração implementada:** não. Decisão: o Symfony **não** foi atualizado nesta entrega; fica como o primeiro passo seguinte, depois de confirmada a versão do PHP em produção.
 - **Testes:** não se aplica. A etapa 1 foi medida, não testada com a suíte.
 - **Observações:** o `nunomaduro/larastan` foi renomeado para `larastan/larastan`. Dos alertas do `laravel/framework`, o código já contorna os que tocam esta API: `Rule::in` frouxo (regra `string` antes), CRLF e lentidão na regra de e-mail (recusa espaços e limita o tamanho antes) e atribuição em massa (só `validated()`). Os de Blade, URL assinada, upload e PostgreSQL são de recursos que a aplicação não usa. O de negação de serviço por JSON **não** está contornado. No Symfony há um alerta alto de lentidão ao ler cabeçalhos (`http-foundation`), que só a etapa 1 resolve.
 
@@ -256,7 +256,8 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 
 ### 20. Outros pontos observados (não alterados)
 
-- A chave de escrita é única; não há como revogar um cliente só nem saber quem alterou o quê.
+- **Não há usuários nem permissões.** `X-Api-Key` é um segredo único compartilhado: prova que o cliente conhece a chave, não quem ele é. Quem a tem cria, edita e apaga qualquer lead; não há como revogar um cliente só nem saber quem alterou o quê. O Sanctum está instalado, mas não é usado: seria o caminho para um token por cliente, com permissões.
+- As rotas `_ignition/*` vêm do pacote de desenvolvimento: respondem 404 com `APP_DEBUG=false` e não são instaladas com `composer install --no-dev`. Publicar sempre assim.
 - Não há histórico de mudanças de status, útil para analisar o funil.
 - O funil não impede saltos (de `NEW` direto para `WON`). Eu manteria até o time definir a regra.
 - O limite de 60 requisições por minuto é por IP; atrás de um proxy sem `TrustProxies` configurado, todos os clientes dividiriam o mesmo limite.
@@ -360,7 +361,7 @@ Segunda passada, atacando a API em execução. Detalhes no [ADR 0005](docs/adr/0
 - **Justificativa:** é atômico e não exige trava (o SQLite não tem trava de linha).
 - **Alteração implementada:** sim.
 - **Testes:** `LeadConcurrencyTest`.
-- **Observações:** edições simultâneas dos demais campos continuam valendo a última.
+- **Observações:** edições simultâneas dos demais campos continuam valendo a última. Como a edição passou a gravar em dois passos, os dois ficam numa transação: se o segundo falhar, o status volta atrás. As demais escritas são de um comando só, já atômicas; o sync grava lead a lead de propósito, para um erro não desfazer os outros.
 
 ### Mudanças de comportamento que os clientes podem notar
 

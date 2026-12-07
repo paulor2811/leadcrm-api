@@ -55,4 +55,4 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 
 ## Resultado
 
-Os critérios das quatro frentes foram atendidos e estão cobertos por testes: 88 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
+Os critérios das quatro frentes foram atendidos e estão cobertos por testes: 89 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
