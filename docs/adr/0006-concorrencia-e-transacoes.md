@@ -22,3 +22,4 @@ A unicidade do e-mail e a trava do lead finalizado eram conferidas antes de grav
 
 - A migration falha se já houver e-mails repetidos entre os leads da API (consulta no ponto 27 do [relatório](../../RELATORIO.md)).
 - Em edições simultâneas dos demais campos, vale a última.
+- O sync usa uma transação por lote, só para agrupar gravações ([ADR 0008](0008-desempenho-das-consultas.md)).

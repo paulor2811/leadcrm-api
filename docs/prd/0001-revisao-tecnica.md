@@ -35,6 +35,11 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 - Requisições simultâneas não duplicam e-mail nem reabrem lead finalizado.
 - Uma edição que falha não fica gravada pela metade.
 
+### 5. Desempenho
+- Nenhuma rota faz consultas proporcionais ao número de leads.
+- O sync busca os leads existentes por lote.
+- A listagem completa não estoura a memória com a base grande.
+
 ## Fora do escopo
 
 - Atualizar o Laravel e o Symfony ([ADR 0007](../adr/0007-dependencias-vulneraveis.md)).
@@ -57,4 +62,4 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 
 ## Resultado
 
-Os critérios das quatro frentes foram atendidos e estão cobertos por testes: 89 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
+Os critérios das cinco frentes foram atendidos e estão cobertos por testes: 92 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).

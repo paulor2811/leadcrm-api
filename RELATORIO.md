@@ -6,7 +6,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 | Verificação | Código recebido | Depois |
 |---|---|---|
-| Testes | 20 | 89 |
+| Testes | 20 | 92 |
 | `composer analyse` | 14 erros | 0 |
 | `composer lint` | 10 arquivos | 0 |
 | Leads importados (230 no CRM simulado) | 100 | 230 |
@@ -14,7 +14,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr). Escopo: [docs/prd](docs/prd/0001-revisao-tecnica.md).
 
-**Antes de publicar em produção:** rodar as quatro migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
+**Antes de publicar em produção:** rodar as cinco migrations novas (conferindo `external_id` e e-mail duplicados, pontos 8 e 27), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
 
 Além dos testes, a API em execução foi atacada manualmente, e o código foi conferido contra as listas da OWASP para [Laravel](https://cheatsheetseries.owasp.org/cheatsheets/Laravel_Cheat_Sheet.html) e [APIs](https://owasp.org/API-Security/editions/2023/en/0x11-t10/).
 
@@ -364,6 +364,46 @@ Segunda passada, atacando a API em execução. Detalhes no [ADR 0005](docs/adr/0
 - **Alteração implementada:** sim.
 - **Testes:** `LeadConcurrencyTest`.
 - **Observações:** edições simultâneas dos demais campos continuam valendo a última. Como a edição passou a gravar em dois passos, os dois ficam numa transação: se o segundo falhar, o status volta atrás. As demais escritas são de um comando só, já atômicas; o sync grava lead a lead de propósito, para um erro não desfazer os outros.
+
+## Desempenho e banco
+
+Medido num SQLite à parte, com até 20 mil leads (listagem até 60 mil), contando as consultas de cada operação e lendo o `EXPLAIN QUERY PLAN`. **Não há N+1 na API**: o lead não tem relacionamentos, e cada rota faz de 1 a 4 consultas, qualquer que seja o volume. O resumo com seis consultas do código recebido já era o ponto 14.
+
+### 29. O sync fazia uma busca e uma gravação isolada por lead
+
+- **Problema:** um `SELECT` por lead (o N+1 do sync) e uma transação implícita por gravação.
+- **Local:** `app/Console/Commands/SyncLeads.php`
+- **Impacto:** sync lento, perto de estourar o intervalo de uma hora conforme a base cresce.
+- **Risco:** médio.
+- **Recomendação:** buscar e gravar em lotes.
+- **Justificativa:** mantém um lead por vez no tratamento de erro.
+- **Alteração implementada:** sim. Lotes de 100: uma busca por lote e as gravações numa transação.
+- **Testes:** `LeadPerformanceTest`. Medido com 20 mil leads novos: de 40.000 consultas e 279 s para 20.160 e 38 s.
+- **Observações:** continua um `UPDATE` por lead, para registrar `synced_at`.
+
+### 30. A listagem completa quebraria com o crescimento da base
+
+- **Problema:** todos os leads eram carregados em memória antes de responder.
+- **Local:** `app/Http/Controllers/LeadController.php`
+- **Impacto:** erro 500 na rota principal ao passar de pouco mais de 20 mil leads (limite de 128 MB).
+- **Risco:** alto.
+- **Recomendação:** tornar a paginação obrigatória; enquanto isso, não carregar tudo de uma vez.
+- **Justificativa:** limitar a lista quebraria os clientes.
+- **Alteração implementada:** sim. Acima de 1.000 leads a mesma resposta é escrita aos poucos.
+- **Testes:** `LeadPerformanceTest`. Com 20 mil leads, o pico caiu de 113 MB para 38 MB; com 60 mil, 66 MB.
+- **Observações:** o cliente ainda recebe um arquivo enorme; a paginação segue sendo a solução. Enquanto a resposta é escrita, o SQLite segura a leitura.
+
+### 31. Índices, chaves primárias e estrangeiras
+
+- **Problema:** a ordenação por data e a conferência de e-mail varriam a tabela.
+- **Local:** `database/migrations/`
+- **Impacto:** consultas mais lentas a cada lead novo.
+- **Risco:** médio.
+- **Recomendação:** indexar o que filtra e ordena.
+- **Justificativa:** índice tem custo na gravação; só criei os que uma consulta usa.
+- **Alteração implementada:** sim. Índices em `created_at` e em `lower(email)`. Já existiam: PK em `id`, único em `external_id`, e índices em `status` e `source`.
+- **Testes:** planos conferidos com `EXPLAIN QUERY PLAN`.
+- **Observações:** **não há chave estrangeira porque não há relacionamento** (origem e status são códigos; as origens vivem no CRM). O índice original em `email` ficou sem uso e pode sair. A busca por trecho (`%texto%`) não usa índice; com muito volume, FTS5. Filtrar por status ou origem ainda ordena em memória; um índice composto com `created_at` resolveria se isso pesar.
 
 ### Mudanças de comportamento que os clientes podem notar
 
