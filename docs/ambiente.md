@@ -22,4 +22,4 @@ Para usar o CRM real, altere `CRM_API_URL` e `CRM_API_TOKEN` no `.env`.
 
 ## Observação
 
-Este ambiente é só para desenvolvimento: usa o servidor embutido do PHP e `APP_DEBUG=true`.
+Este ambiente é só para desenvolvimento: usa o servidor embutido do PHP. O `APP_DEBUG` vem desligado; ligue no `.env` só enquanto investiga um erro (os detalhes também ficam em `storage/logs`).

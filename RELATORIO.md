@@ -6,7 +6,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 | Verificação | Código recebido | Depois |
 |---|---|---|
-| Testes | 20 | 46 |
+| Testes | 20 | 86 |
 | `composer analyse` | 14 erros | 0 |
 | `composer lint` | 10 arquivos | 0 |
 | Leads importados (230 no CRM simulado) | 100 | 230 |
@@ -14,7 +14,7 @@ A prioridade foi: **segurança**, depois **não perder leads**, depois **regras 
 
 Como rodar: [docs/ambiente.md](docs/ambiente.md). Decisões: [docs/adr](docs/adr). Escopo: [docs/prd](docs/prd/0001-revisao-tecnica.md).
 
-**Antes de publicar em produção:** rodar as duas migrations novas (conferindo `external_id` duplicado), garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
+**Antes de publicar em produção:** rodar as três migrations novas (conferindo `external_id` duplicado), usar `APP_DEBUG=false`, restringir `CORS_ALLOWED_ORIGINS`, garantir `APP_API_KEY` configurada e confirmar que o cron executa `schedule:run`.
 
 O CRM real não estava acessível: a sincronização foi validada contra um CRM simulado a partir do README ([ADR 0001](docs/adr/0001-crm-simulado.md)).
 
@@ -252,16 +252,97 @@ O CRM real não estava acessível: a sincronização foi validada contra um CRM 
 - **Justificativa:** mantive porque o README define leitura sem chave e há clientes dependendo disso.
 - **Alteração implementada:** não.
 - **Testes:** não se aplica.
-- **Observações:** é a primeira pergunta que eu levaria ao time.
+- **Observações:** é a primeira pergunta que eu levaria ao time. Com o CORS liberado (padrão mantido), qualquer site aberto no navegador de alguém da rede interna consegue ler os leads: configurar `CORS_ALLOWED_ORIGINS` é o mais urgente. A escrita usa uma chave única, sem dono por lead: quem tem a chave altera qualquer lead.
 
 ### 20. Outros pontos observados (não alterados)
 
 - A chave de escrita é única; não há como revogar um cliente só nem saber quem alterou o quê.
 - Não há histórico de mudanças de status, útil para analisar o funil.
 - O funil não impede saltos (de `NEW` direto para `WON`). Eu manteria até o time definir a regra.
-- Na edição, `phone` e `company` não têm o limite de tamanho da criação.
 - O limite de 60 requisições por minuto é por IP; atrás de um proxy sem `TrustProxies` configurado, todos os clientes dividiriam o mesmo limite.
 - O `.env.example` vem com `APP_DEBUG=true`; em produção precisa ser `false`.
+
+## Endurecimento da entrada, do sync e das respostas
+
+Segunda passada, atacando a API em execução. Detalhes no [ADR 0005](docs/adr/0005-entrada-de-dados.md).
+
+### 21. Texto com marcação, fórmulas e caracteres invisíveis era gravado
+
+- **Problema:** `<script>`, `<img onerror>`, `=HYPERLINK(...)`, byte nulo e inversão de direção do texto eram aceitos em nome, empresa e observações. A edição não tinha limite de tamanho (2 MB em `notes`).
+- **Local:** `app/Support/`, `app/Http/Requests/`
+- **Impacto:** XSS armazenado em qualquer tela que exiba o lead sem escapar, fórmula executada ao abrir uma exportação em planilha, lixo na base.
+- **Risco:** alto.
+- **Recomendação:** normalizar o texto, depois recusar o que não é dado de lead; mesmas regras na criação e na edição.
+- **Justificativa:** a defesa principal contra XSS é o **escape na saída**, feito por quem exibe os dados (OWASP). Filtrar a entrada é uma segunda camada e não a substitui.
+- **Alteração implementada:** sim. Remove caracteres de controle e invisíveis; nome e empresa não aceitam `<`, `>` nem início de fórmula; `notes` não aceita marcação (mas aceita "< 5 mil" e "<3"), até 5.000 caracteres.
+- **Testes:** `LeadInputTest` (ataques na criação e na edição, e textos legítimos com acento, apóstrofo e `&`).
+- **Observações:** o dashboard continua precisando escapar a saída. Leads já gravados não são reescritos.
+
+### 22. E-mail e telefone sem formato confiável
+
+- **Problema:** `telefone: "abc"` apagava o telefone em silêncio; o mesmo e-mail entrava duas vezes mudando maiúsculas; `a@b` era aceito.
+- **Local:** `app/Support/LeadRules.php`, `app/Http/Requests/LeadRequest.php`
+- **Impacto:** perda de contato e leads duplicados.
+- **Risco:** médio.
+- **Recomendação:** validar formato e comparar e-mail sem diferenciar maiúsculas.
+- **Justificativa:** o dado de contato é o que o comercial usa.
+- **Alteração implementada:** sim. Telefone com 8 a 15 dígitos; e-mail até 254 caracteres e único sem diferenciar maiúsculas.
+- **Testes:** `LeadInputTest`.
+- **Observações:** não há índice único no banco: duas requisições simultâneas ainda podem duplicar.
+
+### 23. Datas do CRM saíam com 3 horas de erro
+
+- **Problema:** o CRM envia UTC e a aplicação usa `America/Sao_Paulo`; a hora era gravada sem conversão.
+- **Local:** `app/Services/CrmLeadSanitizer.php`
+- **Impacto:** ordenação e relatórios por data errados.
+- **Risco:** alto.
+- **Recomendação:** converter para o fuso da aplicação ao importar.
+- **Justificativa:** o instante precisa ser o mesmo que o CRM informou.
+- **Alteração implementada:** sim.
+- **Testes:** `CrmDataTest`.
+- **Observações:** o próximo sync corrige os leads já importados (o `updated_at` deles muda uma vez). Não vi isso na primeira revisão.
+
+### 24. O sync gravava qualquer coisa que o CRM mandasse
+
+- **Problema:** sem `id`, o item sobrescrevia um lead cadastrado pela API; aceitava `id` "abc", nome vazio, status fora do funil e data "tomorrow". Página vazia com `last_page` alto gerava centenas de chamadas. `updated_at` mudava a cada sincronização.
+- **Local:** `app/Services/CrmLeadSanitizer.php`, `app/Console/Commands/SyncLeads.php`, `app/Services/CrmApiClient.php`
+- **Impacto:** perda e corrupção de dados.
+- **Risco:** alto.
+- **Recomendação:** tratar o CRM como fonte externa.
+- **Justificativa:** recusar o lead só quando falta o essencial; ajustar o resto, para não perder o contato.
+- **Alteração implementada:** sim. Sem `id`, nome ou e-mail válidos o lead é recusado, registrado no log e o comando termina com erro; os demais campos são limpos, cortados ou recebem o padrão.
+- **Testes:** `CrmDataTest`.
+- **Observações:** `raw_payload` guarda o original, para conferência, e não sai em nenhuma resposta.
+
+### 25. Respostas HTTP e superfície exposta
+
+- **Problema:** sem cabeçalhos de segurança; JSON quebrado no `PUT` respondia 200 sem salvar; erros devolviam HTML, redirecionamento ou o nome da classe; `/` e `/sanctum/csrf-cookie` emitiam cookies sem uso; CORS liberado para qualquer site, sem opção de restringir.
+- **Local:** `app/Http/Middleware/`, `app/Exceptions/Handler.php`, `routes/`, `config/`
+- **Impacto:** comportamento imprevisível e informação útil a um atacante.
+- **Risco:** médio (alto no caso do CORS, ver ponto 19).
+- **Recomendação:** responder sempre JSON, recusar o que está malformado e expor só o necessário.
+- **Justificativa:** a aplicação é só uma API.
+- **Alteração implementada:** sim. Cabeçalhos de segurança e `no-store`; 400 (JSON inválido), 413 (acima de 64 KB), 415 (tipo não suportado); 404 genérico; páginas web removidas; `CORS_ALLOWED_ORIGINS` para restringir.
+- **Testes:** `HttpHardeningTest`.
+- **Observações:** HSTS e HTTPS ficam no servidor web. Com `APP_DEBUG=true` os erros mostram arquivo e linha: em produção tem de ser `false`.
+
+### 26. A busca não encontrava nomes acentuados
+
+- **Problema:** `?search=joao` não achava "João"; `%` devolvia tudo; `?status=` vazio devolvia nada; `status[]` não era recusado.
+- **Local:** `app/Models/Lead.php`, `app/Http/Requests/ListLeadsRequest.php`
+- **Impacto:** o comercial conclui que o lead não existe.
+- **Risco:** médio.
+- **Recomendação:** comparar texto sem acento e tratar curingas como texto.
+- **Justificativa:** o SQLite não faz isso sozinho.
+- **Alteração implementada:** sim. Coluna `search_text` preenchida por migration e mantida pelo model.
+- **Testes:** `LeadInputTest`.
+- **Observações:** o `LIKE` com `%` no início não usa índice; com muito volume, usar busca textual (FTS).
+
+### Mudanças de comportamento que os clientes podem notar
+
+- Dados fora do formato agora recebem 422 (antes eram aceitos ou apagados em silêncio). Um cliente que reenvie o lead inteiro com um dado antigo inválido também receberá 422.
+- `per_page` acima de 100 recebe 422.
+- `/api/user`, `/` e `/sanctum/csrf-cookie` deixaram de existir.
 
 ## O que eu faria com mais tempo
 

@@ -28,6 +28,11 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 - Criar lead não depende de o CRM estar no ar.
 - Paginação opcional, sem mudar a resposta atual.
 
+### 4. Endurecimento
+- Marcação, fórmulas, caracteres invisíveis e JSON inválido são recusados.
+- Nada do CRM é gravado sem tratamento.
+- Toda resposta da API é JSON, com cabeçalhos de segurança.
+
 ## Fora do escopo
 
 - Atualizar o Laravel.
@@ -49,4 +54,4 @@ Tornar a aplicação confiável e segura **sem quebrar os clientes atuais** (das
 
 ## Resultado
 
-Os critérios das três frentes foram atendidos e estão cobertos por testes: 46 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
+Os critérios das quatro frentes foram atendidos e estão cobertos por testes: 86 passando, `analyse` e `lint` sem apontamentos, 230 leads importados. Os 51 alertas de dependências seguem abertos (ponto 18 do [relatório](../../RELATORIO.md)).
