@@ -4,7 +4,9 @@ namespace App\Console\Commands;
 
 use App\Models\Lead;
 use App\Services\CrmApiClient;
+use App\Services\CrmLeadSanitizer;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -14,7 +16,7 @@ class SyncLeads extends Command
 
     protected $description = 'Importa e atualiza os leads a partir da API do CRM';
 
-    public function handle(CrmApiClient $client): int
+    public function handle(CrmApiClient $client, CrmLeadSanitizer $sanitizer): int
     {
         $imported = 0;
         $failed = 0;
@@ -22,13 +24,13 @@ class SyncLeads extends Command
         try {
             foreach ($client->getLeads() as $item) {
                 try {
-                    $this->import($item);
+                    $this->import($sanitizer->sanitize($item), json_encode($item));
                     $imported++;
                 } catch (Throwable $e) {
                     // Um lead com problema não pode travar os demais.
                     // O log leva só o id: a mensagem do banco traria dados pessoais.
                     Log::warning('Lead do CRM não importado', [
-                        'external_id' => $item['id'] ?? null,
+                        'external_id' => is_array($item) && is_int($item['id'] ?? null) ? $item['id'] : null,
                         'exception' => get_class($e),
                     ]);
                     $failed++;
@@ -47,33 +49,36 @@ class SyncLeads extends Command
         return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
     }
 
-    private function import(array $item): void
+    private function import(array $data, string $payload): void
     {
-        $lead = Lead::withTrashed()->where('external_id', $item['id'])->first() ?? new Lead();
+        $lead = Lead::withTrashed()->where('external_id', $data['external_id'])->first() ?? new Lead();
 
         if ($lead->trashed()) {
             return;
         }
 
+        $fields = Arr::only($data, ['external_id', 'name', 'email', 'phone', 'company', 'source']);
+
+        // Data ausente ou ilegível: mantém a atual (ou o momento da importação, se for novo)
+        if ($data['created_at']) {
+            $fields['created_at'] = $data['created_at'];
+        }
+
         // forceFill porque o sync é a única origem confiável das colunas de controle
-        $lead->forceFill([
-            'external_id' => $item['id'],
-            'name' => $item['name'],
-            'email' => $item['email'],
-            'phone' => $item['phone'],
-            'company' => $item['company'],
-            'source' => $item['source'],
-            'created_at' => $item['created_at'],
-            'raw_payload' => json_encode($item),
-            'synced_at' => now(),
-        ]);
+        $lead->forceFill($fields + ['raw_payload' => $payload]);
 
         // Depois da importação, status e observações ficam por conta do time comercial
         if (! $lead->exists) {
-            $lead->status = $item['status'];
-            $lead->notes = $item['notes'];
+            $lead->status = $data['status'];
+            $lead->notes = $data['notes'];
         }
 
+        // updated_at só muda quando algum dado muda de fato
+        if ($lead->exists && ! $lead->isDirty()) {
+            $lead->timestamps = false;
+        }
+
+        $lead->synced_at = now();
         $lead->save();
     }
 }

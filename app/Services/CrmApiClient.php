@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Lead;
+use App\Support\LeadRules;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
@@ -39,6 +40,11 @@ class CrmApiClient
                 throw new UnexpectedValueException('Resposta do CRM sem a lista de leads.');
             }
 
+            // Página vazia encerra, mesmo que o CRM informe mais páginas
+            if ($leads === []) {
+                return;
+            }
+
             foreach ($leads as $lead) {
                 yield $lead;
             }
@@ -61,7 +67,10 @@ class CrmApiClient
                 ->get(config('services.crm_api.url').'/sources')
                 ->throw();
 
-            $sources = collect($response->json('data'))->pluck('code')->filter()->all();
+            $sources = collect($response->json('data'))->pluck('code')
+                ->filter(fn ($code) => is_string($code) && preg_match(LeadRules::SOURCE_CODE, $code))
+                ->values()
+                ->all();
 
             if ($sources === []) {
                 throw new UnexpectedValueException('Resposta do CRM sem origens.');
