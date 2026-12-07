@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\LeadController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -15,15 +14,11 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
-});
-
 Route::get('/leads', [LeadController::class, 'index']);
-Route::get('/leads/{id}', [LeadController::class, 'show']);
+Route::get('/leads/{id}', [LeadController::class, 'show'])->whereNumber('id');
 
 Route::middleware('api.key')->group(function () {
     Route::post('/leads', [LeadController::class, 'store']);
-    Route::put('/leads/{id}', [LeadController::class, 'update']);
-    Route::delete('/leads/{id}', [LeadController::class, 'destroy']);
+    Route::put('/leads/{id}', [LeadController::class, 'update'])->whereNumber('id');
+    Route::delete('/leads/{id}', [LeadController::class, 'destroy'])->whereNumber('id');
 });

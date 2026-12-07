@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main, staging, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qualidade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+
+      - run: composer install --no-interaction --no-progress
+
+      - run: cp .env.example .env && php artisan key:generate
+
+      - run: composer test
+      - run: composer analyse
+      - run: composer lint
+
+      # Informativo: atualizar as dependências ficou para depois (ponto 18 do RELATORIO.md)
+      - run: composer audit
+        continue-on-error: true

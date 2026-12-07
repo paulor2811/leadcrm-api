@@ -62,4 +62,7 @@ return [
         'encrypt_cookies' => App\Http\Middleware\EncryptCookies::class,
     ],
 
+    // A API não usa login por cookie: sem a rota /sanctum/csrf-cookie
+    'routes' => false,
+
 ];
