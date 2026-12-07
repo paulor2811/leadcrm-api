@@ -54,7 +54,10 @@ class LeadController extends Controller
 
     public function store(StoreLeadRequest $request)
     {
-        $lead = Lead::create($request->validated());
+        $data = $request->validated();
+        $data['status'] ??= 'NEW';
+
+        $lead = Lead::create($data);
 
         return response()->json($lead, 201);
     }
@@ -73,7 +76,7 @@ class LeadController extends Controller
             'phone' => 'nullable|string',
             'company' => 'nullable|string',
             'source' => 'sometimes|string',
-            'status' => 'sometimes|in:' . implode(',', Lead::STATUSES),
+            'status' => 'sometimes|string|in:' . implode(',', Lead::STATUSES),
             'notes' => 'nullable|string',
         ]);
 
